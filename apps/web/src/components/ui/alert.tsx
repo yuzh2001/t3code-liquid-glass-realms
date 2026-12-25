@@ -1,7 +1,9 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import { Children, isValidElement } from "react";
+import { Children, isValidElement, useRef } from "react";
 import type * as React from "react";
 
+import { GlassCard } from "~/components/liquid-glass/glass-card";
+import { useLiveWhileScrolledBehind } from "~/hooks/useLiveWhileScrolledBehind";
 import { cn } from "~/lib/utils";
 
 const alertVariants = cva("relative rounded-xl border px-3.5 py-3 text-card-foreground text-sm", {
@@ -17,7 +19,9 @@ const alertVariants = cva("relative rounded-xl border px-3.5 py-3 text-card-fore
     },
     surface: {
       default: "",
-      glass: "alert-glass",
+      // A liquid glass card (GlassAlertSurface) with a popover's corner (--eq): a one-line banner
+      // is drawn as a capsule, a taller one keeps a continuous corner.
+      glass: "rounded-glass-popup",
     },
     variant: {
       default: "bg-transparent dark:bg-input/32 [&_svg]:text-muted-foreground",
@@ -52,6 +56,18 @@ function alertChildSlot(child: React.ReactElement): string | undefined {
   }
 }
 
+/** The chat scrolls behind a banner as behind the composer: live only while it does. */
+function GlassAlertSurface({ className = "", ref, ...props }: React.ComponentProps<"div">) {
+  const own = useRef<HTMLDivElement | null>(null);
+  const live = useLiveWhileScrolledBehind(own);
+  const setRef = (node: HTMLDivElement | null) => {
+    own.current = node;
+    if (typeof ref === "function") return ref(node);
+    if (ref) ref.current = node;
+  };
+  return <GlassCard {...props} ref={setRef} live={live} className={className} />;
+}
+
 function Alert({
   className,
   variant,
@@ -83,8 +99,9 @@ function Alert({
     }
   });
 
+  const Surface = surface === "glass" ? GlassAlertSurface : "div";
   return (
-    <div
+    <Surface
       className={cn(alertVariants({ size, surface, variant }), className)}
       data-slot="alert"
       data-variant={variant ?? "default"}
@@ -129,7 +146,7 @@ function Alert({
           </div>
         )}
       </div>
-    </div>
+    </Surface>
   );
 }
 

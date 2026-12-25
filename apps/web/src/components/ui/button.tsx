@@ -1,8 +1,10 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
+import { cloneElement, createContext, isValidElement, use } from "react";
 import type * as React from "react";
 
+import { GlassButton } from "~/components/liquid-glass/glass-button";
 import { cn } from "~/lib/utils";
 
 const mediaActionClassName =
@@ -92,7 +94,102 @@ interface ButtonProps extends useRender.ComponentProps<"button"> {
   size?: ButtonSize;
 }
 
-function Button({ className, variant, size, render, ...props }: ButtonProps) {
+/** Inside it, a button is a liquid glass button, as the `glass` variant is: a dialog's footer. */
+const GlassButtons = createContext(false);
+
+/** Glass tinted with the button's own colour; any other variant is clear glass. */
+const glassFill: Partial<Record<ButtonVariant, string>> = {
+  default: "bg-primary text-primary-foreground",
+  destructive: "bg-destructive text-white",
+};
+
+/** Clear glass keeps a variant's warning colour on its label, over the glass's own tone. */
+const glassInk: Partial<Record<ButtonVariant, string>> = {
+  "destructive-outline": "text-destructive-foreground!",
+  "ghost-destructive": "text-destructive-foreground!",
+};
+
+/** The plain button's size on a glass one: square for an icon, wrapping for a long label. */
+const glassSize: Partial<Record<ButtonSize, string>> = {
+  compact: "h-7! gap-1.5! px-2! text-xs!",
+  default: "px-3!",
+  icon: "size-9! px-0! sm:size-8!",
+  "icon-lg": "size-10! px-0! sm:size-9!",
+  "icon-micro": "size-5! px-0! [&_svg:not([class*='size-'])]:size-3!",
+  "icon-tiny": "size-4! px-0! [&_svg:not([class*='size-'])]:size-3!",
+  "icon-sm": "size-8! px-0! sm:size-7!",
+  "icon-sm-pill": "size-8! rounded-full! px-0! sm:size-7!",
+  "icon-xl": "size-11! px-0! sm:size-10!",
+  "icon-xs": "size-7! px-0! sm:size-6!",
+  "icon-xs-pill": "size-6! rounded-full! px-0! sm:size-5!",
+  lg: "h-10! sm:h-9!",
+  micro: "h-5! gap-1.5! px-1.5! text-[11px]! [&_svg:not([class*='size-'])]:size-3!",
+  multiline: "h-auto! min-h-9 py-1.5 whitespace-normal! sm:min-h-8",
+  sm: "h-8! gap-1.5! px-2.5! sm:h-7!",
+  "sm-touch": "h-11! gap-1.5! px-2.5! sm:h-7!",
+  "sm-pill": "h-8! gap-1.5! rounded-full! px-2.5! sm:h-7!",
+  "sm-multiline": "h-auto! min-h-8 py-1 whitespace-normal! sm:min-h-7",
+  xl: "h-11! px-4! text-lg! sm:h-10! sm:text-base! [&_svg:not([class*='size-'])]:size-5! sm:[&_svg:not([class*='size-'])]:size-4.5!",
+  xs: "h-7! gap-1.5! px-2! text-sm! sm:h-6! sm:text-xs! [&_svg:not([class*='size-'])]:size-4! sm:[&_svg:not([class*='size-'])]:size-3.5!",
+  "xs-multiline": "h-auto! min-h-7 py-1 whitespace-normal! sm:min-h-6",
+  "xs-pill":
+    "h-6! gap-1! rounded-full! px-2! sm:h-5! [&_svg:not([class*='size-'])]:size-4! sm:[&_svg:not([class*='size-'])]:size-3.5!",
+};
+
+// Below the kit's smallest glass button and the most numerous controls in lists; keep them light.
+const TINY_BUTTON_SIZES = new Set<ButtonSize>(["icon-micro", "icon-tiny", "micro"]);
+
+function Button(props: ButtonProps) {
+  const glassContext = use(GlassButtons);
+  const glass =
+    (props.variant === "glass" ||
+      (glassContext &&
+        props.variant !== "link" &&
+        !TINY_BUTTON_SIZES.has(props.size ?? "default"))) &&
+    (props.render === undefined || isValidElement(props.render));
+  return glass ? <LiquidGlassButton {...props} /> : <PlainButton {...props} />;
+}
+
+function LiquidGlassButton({
+  className,
+  variant = "default",
+  size,
+  render,
+  children,
+  ...props
+}: ButtonProps) {
+  const fill = glassFill[variant];
+  const classes = cn(
+    "font-medium",
+    fill,
+    glassInk[variant],
+    // Clear glass has no fill to swap, so a toggle that is on shows it in its label and icon.
+    !fill && "aria-pressed:text-primary!",
+    size && glassSize[size],
+    className,
+  );
+  if (isValidElement(render)) {
+    const rendered = cloneElement(render, undefined, children);
+    return (
+      <GlassButton
+        {...props}
+        asChild
+        material={fill ? "tinted" : "clear"}
+        size="sm"
+        className={classes}
+      >
+        {rendered}
+      </GlassButton>
+    );
+  }
+  return (
+    <GlassButton {...props} material={fill ? "tinted" : "clear"} size="sm" className={classes}>
+      {children}
+    </GlassButton>
+  );
+}
+
+function PlainButton({ className, variant, size, render, ...props }: ButtonProps) {
   const typeValue: React.ButtonHTMLAttributes<HTMLButtonElement>["type"] = render
     ? undefined
     : "button";
@@ -110,7 +207,7 @@ function Button({ className, variant, size, render, ...props }: ButtonProps) {
   });
 }
 
-export { Button, buttonVariants, type ButtonSize, type ButtonVariant };
+export { Button, buttonVariants, GlassButtons, type ButtonSize, type ButtonVariant };
 
 const inlineButtonVariants = cva(
   "inline-flex shrink-0 cursor-pointer items-center gap-0.5 font-medium underline-offset-2 [text-align:var(--inline-button-text-align,center)] [white-space:var(--inline-button-white-space,nowrap)] hover:underline focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-64",

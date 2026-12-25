@@ -264,6 +264,7 @@ import {
   useThreadHandoffBannerItem,
 } from "./chat/ThreadHandoffBanner";
 import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
+import { finalStepFor, latestTurnTotals, useTokenStats } from "./chat/tokenStats";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { isEditableFocused } from "../lib/editableFocus";
@@ -1258,6 +1259,18 @@ export default function ChatView(props: ChatViewProps) {
   })();
   const activeThreadRef = useActiveThreadRef(activeThread);
   const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
+  const tokenStats = useTokenStats(
+    activeThreadLiveTokenUsage,
+    activeThreadKey,
+    finalStepFor(
+      activeProviderThread?.driver,
+      serverProjection?.providerTurns.find(
+        (turn) => turn.tokenUsage === activeThreadLiveTokenUsage,
+      ),
+      serverConversationRows ?? [],
+    ),
+    latestTurnTotals(serverProjection?.providerTurns ?? [], activeProviderThread?.id),
+  );
   const activeEnvironmentServerBrowser = useEnvironmentSupportsServerBrowser(
     activeThreadRef?.environmentId ?? null,
   );
@@ -4138,10 +4151,19 @@ export default function ChatView(props: ChatViewProps) {
   const panelToggleControls = (
     <PanelLayoutControls
       {...panelToggleControlProps}
-      showThreadPanelControl={!inlineRightPanelOwnsTitleBar}
+      threadPanelPlace={
+        inlineRightPanelOwnsTitleBar ? "header" : rightPanelControlsAtRoot ? "returning" : "group"
+      }
     />
   );
-  const threadPanelHeaderControl = <ThreadPanelHeaderControl {...panelToggleControlProps} />;
+  const threadPanelHeaderControl = (
+    <ThreadPanelHeaderControl
+      {...panelToggleControlProps}
+      returning={!rightPanelOpen}
+      animationsActive={panelAnimationsActive}
+      animationDurationMs={panelAnimationDurationMs}
+    />
+  );
   const panelLayoutControls = (
     <WorkspaceTitlebarControls
       showMaximizeControl={!shouldUsePlanSidebarSheet}
@@ -4178,10 +4200,14 @@ export default function ChatView(props: ChatViewProps) {
       {embedded ? null : (
         <DeviceSetupDialogHost threadKey={activeThreadKey} threadRef={activeThreadRef} />
       )}
-      {rightPanelControlsAtRoot && !embedded ? panelLayoutControls : null}
+      {/* One mount whether the panel is open or not: a remount would draw its glass anew. */}
+      {!embedded && !rightPanelControlsInPanel ? panelLayoutControls : null}
       <div
         className={cn(
-          "flex min-h-0 min-w-0 flex-col overflow-x-hidden",
+          // Clip, not hidden: hidden makes the column a scroller, and the glass under the composer
+          // reaches past its bottom for its shadow. Allow horizontal overflow while the chat lane
+          // glides on the GPU compositor alongside the right panel.
+          "relative flex min-h-0 min-w-0 flex-col overflow-x-clip data-[panel-sliding]:overflow-x-visible",
           rightPanelMaximized ? "w-0 flex-none" : "flex-1",
         )}
         data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
@@ -4211,14 +4237,13 @@ export default function ChatView(props: ChatViewProps) {
               COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
             )}
           >
-            {isElectron && rightPanelControlsAtRoot ? (
+            {isElectron && !rightPanelControlsInPanel ? (
               <span
                 aria-hidden
                 className="pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] h-[var(--workspace-topbar-height)] w-28 [-webkit-app-region:no-drag]"
               />
             ) : null}
-            {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
-            {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
+            {rightPanelControlsAtRoot ? threadPanelHeaderControl : null}
             <ChatHeader
               activeThreadEnvironmentId={activeThread.environmentId}
               activeThreadId={activeThread.id}
@@ -4804,6 +4829,7 @@ export default function ChatView(props: ChatViewProps) {
                 <ThreadDetailsPanelHost
                   anchor={threadPanelPopoverAnchorRef}
                   handle={threadPanelPopoverHandle}
+                  deferInline={rightPanelControlsAtRoot && !rightPanelOpen}
                   forceNewWorktree={multipleModelSelections !== null}
                   environmentId={detailsEnvironmentId}
                   threadId={detailsThreadId}
@@ -4870,6 +4896,7 @@ export default function ChatView(props: ChatViewProps) {
                     model: activeUsageModel,
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     contextWindow: activeContextWindow,
+                    tokenStats,
                   }}
                   taskList={detailsTaskList}
                 />

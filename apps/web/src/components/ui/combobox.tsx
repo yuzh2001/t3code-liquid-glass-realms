@@ -4,6 +4,9 @@ import * as React from "react";
 
 import { cn } from "~/lib/utils";
 import { Input } from "~/components/ui/input";
+import { GlassCard } from "~/components/liquid-glass/glass-card";
+import { GlassInput } from "~/components/liquid-glass/glass-input";
+import { GlassPopupContext, GlassPopupSurface } from "~/components/liquid-glass/glass-popup";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { Spinner } from "~/components/ui/spinner";
 import { OpenPopupRegistration, PopupActionsProvider, usePopupActionsRef } from "./open-popups";
@@ -112,8 +115,51 @@ function ComboboxInput({
 
 function ComboboxSearchInput({
   pending = false,
+  well = false,
   ...props
-}: React.ComponentProps<typeof ComboboxInput> & { pending?: boolean }) {
+}: React.ComponentProps<typeof ComboboxInput> & {
+  pending?: boolean;
+  /** On glass: a flat well instead of a glass pill, for a surface kept to one piece. */
+  well?: boolean;
+}) {
+  const glass = React.use(GlassPopupContext);
+  if (glass && well) {
+    return (
+      // 3px inside the popover's 4px padding: the 36px capsule sits 7px in, concentric with its corners.
+      <label className="mx-[3px] mt-[3px] mb-1 flex h-9 min-w-0 shrink-0 cursor-text items-center gap-2 rounded-full bg-foreground/[0.06] px-3">
+        <SearchIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground/70" />
+        <ComboboxInput
+          aria-label={props.placeholder}
+          {...props}
+          className="flex w-full min-w-0 [&_input]:h-9 [&_input]:font-sans"
+          showTrigger={false}
+          size="sm"
+          unstyled
+        />
+        {pending ? <Spinner size="sm" tone="muted" className="shrink-0" /> : null}
+      </label>
+    );
+  }
+  if (glass) {
+    const { size: _size, ...rest } = props;
+    return (
+      <ComboboxPrimitive.Input
+        aria-label={props.placeholder}
+        data-slot="combobox-input"
+        render={
+          // Focus never leaves it while the menu is open, and its ring would fill the 3px to the rim.
+          <GlassInput
+            size="xs"
+            className="mb-1 w-full outline-none!"
+            start={<SearchIcon />}
+            end={pending ? <Spinner size="sm" tone="muted" /> : undefined}
+            clearable={false}
+          />
+        }
+        {...rest}
+      />
+    );
+  }
   return (
     <label className="block min-w-0 shrink-0 cursor-text px-3 pt-2.5">
       <div className="relative -translate-y-px border-b border-border/70 pb-1.5 transition-colors focus-within:border-ring">
@@ -173,6 +219,49 @@ function ComboboxPopup({
 }) {
   const { chipsRef, multiple } = React.use(ComboboxContext);
   const anchor = anchorProp ?? (multiple ? chipsRef : undefined);
+  // Inside a liquid glass menu the trigger's glass grows into this popup and is its surface.
+  const glass = React.use(GlassPopupContext);
+  const surfaceClassName = cn(
+    "relative flex max-h-full min-w-(--anchor-width) max-w-(--available-width)",
+    // A liquid glass card, as menus are: capsule rows 4px in, the corner concentric with them.
+    !glass &&
+      "origin-(--transform-origin) rounded-glass-menu transition-[scale,opacity] sm:rounded-glass-popup",
+    className,
+  );
+  const popup = (
+    <ComboboxPrimitive.Popup
+      // Electron drag hit-testing ignores z-index; items over a drag region would swallow clicks.
+      className={cn(
+        "flex min-w-0 flex-1 flex-col text-foreground [-webkit-app-region:no-drag]",
+        maxHeight === "available"
+          ? "max-h-(--available-height)"
+          : "max-h-[min(var(--available-height),23rem)]",
+        // The corner looks like the 34px circle of the trigger it grows from; the 28px search
+        // field 3px in shares that circle's centre. (The trigger and field are px: --eq-px.)
+        glass
+          ? "rounded-[calc(17*var(--eq-px))] p-[3px] outline-none"
+          : "overflow-hidden rounded-[inherit]",
+      )}
+      data-slot="combobox-popup"
+      {...(glass && { "data-glass-popup": "", "data-glass-skip": "" })}
+      {...props}
+    >
+      {glass ? (
+        <>
+          <GlassPopupSurface popup={glass} />
+          {/* Concentric with the surface (17 − its 3px padding), so the kit needn't shrink it to fit. */}
+          <div
+            data-glass-list=""
+            className="flex min-h-0 flex-1 flex-col rounded-[calc(14*var(--eq-px))]"
+          >
+            {children}
+          </div>
+        </>
+      ) : (
+        children
+      )}
+    </ComboboxPrimitive.Popup>
+  );
 
   return (
     <ComboboxPrimitive.Portal container={usePortalContainer()}>
@@ -187,26 +276,13 @@ function ComboboxPopup({
         side={side}
         sideOffset={sideOffset}
       >
-        <span
-          className={cn(
-            "dropdown-glass relative flex max-h-full min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) rounded-lg shadow-[0_16px_40px_-18px_rgb(0_0_0/55%)] transition-[scale,opacity] dark:shadow-[0_18px_44px_-18px_rgb(0_0_0/80%)]",
-            className,
-          )}
-        >
-          <ComboboxPrimitive.Popup
-            // Electron drag hit-testing ignores z-index; items over a drag region would swallow clicks.
-            className={cn(
-              "flex min-w-0 flex-1 flex-col overflow-hidden text-foreground [-webkit-app-region:no-drag]",
-              maxHeight === "available"
-                ? "max-h-(--available-height)"
-                : "max-h-[min(var(--available-height),23rem)]",
-            )}
-            data-slot="combobox-popup"
-            {...props}
-          >
-            {children}
-          </ComboboxPrimitive.Popup>
-        </span>
+        {glass ? (
+          <span className={surfaceClassName}>{popup}</span>
+        ) : (
+          <GlassCard live className={surfaceClassName}>
+            {popup}
+          </GlassCard>
+        )}
       </ComboboxPrimitive.Positioner>
     </ComboboxPrimitive.Portal>
   );
@@ -223,19 +299,27 @@ function ComboboxItem({
   /** Off for rows that mark selection themselves, so a fill only means hover or highlight. */
   selectedFill?: boolean;
 }) {
+  const glass = React.use(GlassPopupContext);
   return (
     <ComboboxPrimitive.Item
       className={cn(
-        "flex min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] cursor-pointer items-center rounded-sm px-2 py-1 text-base outline-none not-data-disabled:hover:bg-foreground/[0.09] data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-selected:text-foreground data-highlighted:bg-foreground/[0.09] data-highlighted:text-accent-foreground [&[data-highlighted][data-selected]]:bg-foreground/[0.09] [&[data-highlighted][data-selected]]:text-accent-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        glass
+          ? // The liquid glass menu's row.
+            "relative flex h-10 cursor-pointer items-center rounded-full px-3.5 text-[15px] font-medium whitespace-nowrap outline-none select-none data-disabled:cursor-not-allowed data-disabled:opacity-64 data-highlighted:bg-current/10 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0"
+          : "flex min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] cursor-pointer items-center rounded-full px-2 py-1 text-base outline-none not-data-disabled:hover:bg-foreground/[0.09] data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-selected:text-foreground data-highlighted:bg-foreground/[0.09] data-highlighted:text-accent-foreground [&[data-highlighted][data-selected]]:bg-foreground/[0.09] [&[data-highlighted][data-selected]]:text-accent-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         selectedFill && "data-selected:bg-foreground/[0.06]",
         className,
         "forced-colors:data-highlighted:bg-[Highlight]! forced-colors:data-highlighted:text-[HighlightText]! forced-colors:data-highlighted:forced-color-adjust-none forced-colors:data-highlighted:[&_*]:text-[HighlightText]! forced-colors:data-highlighted:[&_*]:bg-transparent! forced-colors:data-highlighted:[&_*]:border-[ButtonText]!",
       )}
       data-slot="combobox-item"
+      data-glass-row={glass ? "" : undefined}
       {...props}
     >
       <div
-        className="flex min-w-0 flex-1 items-center gap-2 [&_svg:not([class*='text-'])]:text-muted-foreground"
+        className={cn(
+          "flex min-w-0 flex-1 items-center",
+          glass ? "gap-2.5" : "gap-2 [&_svg:not([class*='text-'])]:text-muted-foreground",
+        )}
         data-slot="combobox-item-content"
       >
         {children}

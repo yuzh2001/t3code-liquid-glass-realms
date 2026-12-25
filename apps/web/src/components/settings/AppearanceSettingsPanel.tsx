@@ -1,4 +1,3 @@
-import type { CSSProperties } from "react";
 import { useState } from "react";
 import { msg, useGT, useMessages, type Msg } from "gt-react";
 import {
@@ -9,10 +8,8 @@ import {
   type EffortDisplay,
   type EnvironmentIdentificationMode,
   MAX_APPEARANCE_CONTRAST,
-  MAX_GLASS_OPACITY,
   MAX_PANEL_ANIMATION_DURATION_MS,
   MIN_APPEARANCE_CONTRAST,
-  MIN_GLASS_OPACITY,
   MIN_PANEL_ANIMATION_DURATION_MS,
 } from "@t3tools/contracts/settings";
 import {
@@ -20,12 +17,23 @@ import {
   type SidebarStageBackdropVariant,
   useEnvironmentStageLabel,
 } from "../SidebarStageBackdrop";
+import {
+  DEFAULT_GLASS_SPEED,
+  MAX_GLASS_SPEED,
+  MIN_GLASS_SPEED,
+  useComposerGlassSetting,
+  useGlassSpeedSetting,
+  useGlassTintSetting,
+} from "../../liquidGlassSettings";
+import { DEFAULT_CONTEXT_MENU_STYLE, useContextMenuStyleSetting } from "../../contextMenuStyle";
+import { isElectron } from "../../env";
 import { useCustomThemes } from "../../hooks/useCustomThemes";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useTheme } from "../../hooks/useTheme";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
+import { SettingSlider } from "./SettingSlider";
 import { ThemeLibrary } from "./ThemeSettings";
 import {
   SettingResetButton,
@@ -39,6 +47,7 @@ import { PanelAnimationsPreview } from "./PanelAnimationsPreview";
 import { TypographySection } from "./TypographySettings";
 import { ThreadDetailsItemsRow } from "./ThreadDetailsItemsRow";
 import { SidebarRowLayoutRow } from "./SidebarRowLayoutRow";
+import { WallpaperSettingsRows } from "./WallpaperSettingsRows";
 
 const ENVIRONMENT_IDENTIFICATION_LABELS: Record<EnvironmentIdentificationMode, string> = {
   artwork: msg("Artwork"),
@@ -93,6 +102,52 @@ const EFFORT_DISPLAY_LABELS: Record<EffortDisplay, string | Msg> = {
   bars: msg({ context: "show effort as bars" })`Bars`,
 };
 
+function GlassTintRow({
+  kind,
+  description,
+  label,
+  resetLabel,
+}: {
+  kind: "control" | "card";
+  description: string;
+  label: string;
+  resetLabel: string;
+}) {
+  const searchableSetting = useSearchableSetting();
+  const [tint, setTint, fallback] = useGlassTintSetting(kind);
+  const id = kind === "card" ? "glass-card-tint" : "glass-tint";
+  return (
+    <SettingsRow
+      {...searchableSetting(id)}
+      description={description}
+      resetAction={
+        tint !== fallback ? (
+          <SettingResetButton ariaLabel={resetLabel} onClick={() => setTint(fallback)} />
+        ) : null
+      }
+      control={
+        <div className="flex w-full items-center gap-3 sm:w-52">
+          <output
+            className="min-w-12 rounded-md bg-muted px-2 py-1 text-center font-mono text-xs font-medium tabular-nums text-foreground"
+            htmlFor={id}
+          >
+            {tint.toFixed(2)}
+          </output>
+          <SettingSlider
+            id={id}
+            label={label}
+            max={1}
+            min={0}
+            onChange={setTint}
+            step={0.05}
+            value={tint}
+          />
+        </div>
+      }
+    />
+  );
+}
+
 export function AppearanceSettingsPanel() {
   const searchableSetting = useSearchableSetting();
   const {
@@ -111,6 +166,9 @@ export function AppearanceSettingsPanel() {
   const [isImportThemeOpen, setIsImportThemeOpen] = useState(false);
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
+  const [glassSpeed, setGlassSpeed] = useGlassSpeedSetting();
+  const [composerGlass, setComposerGlass] = useComposerGlassSetting();
+  const [contextMenuStyle, setContextMenuStyle] = useContextMenuStyleSetting();
   const environmentStageLabel = useEnvironmentStageLabel();
   const environmentStageVariant = resolveSidebarStageBackdropVariant(environmentStageLabel);
   const environmentIdentificationOptionList =
@@ -134,27 +192,6 @@ export function AppearanceSettingsPanel() {
     : environmentStageVariant
       ? gt`Choose how Dev and Nightly environments are identified.`
       : gt`Show Dev or Nightly artwork in the sidebar header.`;
-  const glassOpacityRatio =
-    (settings.glassOpacity - MIN_GLASS_OPACITY) / (MAX_GLASS_OPACITY - MIN_GLASS_OPACITY);
-  const glassOpacitySliderStyle = {
-    "--settings-slider-progress": `${glassOpacityRatio * 100}%`,
-    "--settings-slider-fill-offset": `${0.5 - glassOpacityRatio}rem`,
-  } as CSSProperties;
-  const appearanceContrastRatio =
-    (settings.appearanceContrast - MIN_APPEARANCE_CONTRAST) /
-    (MAX_APPEARANCE_CONTRAST - MIN_APPEARANCE_CONTRAST);
-  const appearanceContrastSliderStyle = {
-    "--settings-slider-progress": `${appearanceContrastRatio * 100}%`,
-    "--settings-slider-fill-offset": `${0.5 - appearanceContrastRatio}rem`,
-  } as CSSProperties;
-  const panelAnimationDurationRatio =
-    (settings.panelAnimationDurationMs - MIN_PANEL_ANIMATION_DURATION_MS) /
-    (MAX_PANEL_ANIMATION_DURATION_MS - MIN_PANEL_ANIMATION_DURATION_MS);
-  const panelAnimationDurationSliderStyle = {
-    "--settings-slider-progress": `${panelAnimationDurationRatio * 100}%`,
-    "--settings-slider-fill-offset": `${0.5 - panelAnimationDurationRatio}rem`,
-  } as CSSProperties;
-
   return (
     <SettingsPageContainer>
       <SettingsSection id="appearance" title={gt`Colors & themes`} variant="plain" hideTitle>
@@ -199,14 +236,12 @@ export function AppearanceSettingsPanel() {
               >
                 {settings.appearanceContrast}%
               </output>
-              <input
-                aria-label={gt`Contrast`}
-                className="settings-slider min-w-0 flex-1"
+              <SettingSlider
                 id="appearance-contrast"
+                label={gt`Contrast`}
                 max={MAX_APPEARANCE_CONTRAST}
                 min={MIN_APPEARANCE_CONTRAST}
-                onChange={(event) => {
-                  const appearanceContrast = Number(event.currentTarget.value);
+                onChange={(appearanceContrast) => {
                   if (
                     Number.isInteger(appearanceContrast) &&
                     appearanceContrast >= MIN_APPEARANCE_CONTRAST &&
@@ -216,8 +251,6 @@ export function AppearanceSettingsPanel() {
                   }
                 }}
                 step={5}
-                style={appearanceContrastSliderStyle}
-                type="range"
                 value={settings.appearanceContrast}
               />
             </div>
@@ -225,15 +258,13 @@ export function AppearanceSettingsPanel() {
         />
 
         <SettingsRow
-          {...searchableSetting("setting-glass-opacity")}
-          description={gt`Higher values make menus, dialogs, and the composer more solid.`}
+          {...searchableSetting("glass-tempo")}
+          description={gt`Set how fast liquid glass menus, popups, and labels move.`}
           resetAction={
-            settings.glassOpacity !== DEFAULT_UNIFIED_SETTINGS.glassOpacity ? (
+            glassSpeed !== DEFAULT_GLASS_SPEED ? (
               <SettingResetButton
-                ariaLabel={gt`Reset glass opacity to default`}
-                onClick={() =>
-                  updateSettings({ glassOpacity: DEFAULT_UNIFIED_SETTINGS.glassOpacity })
-                }
+                ariaLabel={gt`Reset liquid glass animations to default`}
+                onClick={() => setGlassSpeed(DEFAULT_GLASS_SPEED)}
               />
             ) : null
           }
@@ -241,34 +272,97 @@ export function AppearanceSettingsPanel() {
             <div className="flex w-full items-center gap-3 sm:w-52">
               <output
                 className="min-w-12 rounded-md bg-muted px-2 py-1 text-center font-mono text-xs font-medium tabular-nums text-foreground"
-                htmlFor="glass-opacity"
+                htmlFor="glass-speed"
               >
-                {settings.glassOpacity}%
+                {glassSpeed.toFixed(1)}×
               </output>
-              <input
-                aria-label={gt`Glass opacity`}
-                className="settings-slider min-w-0 flex-1"
-                id="glass-opacity"
-                max={MAX_GLASS_OPACITY}
-                min={MIN_GLASS_OPACITY}
-                onChange={(event) => {
-                  const glassOpacity = Number(event.currentTarget.value);
-                  if (
-                    Number.isInteger(glassOpacity) &&
-                    glassOpacity >= MIN_GLASS_OPACITY &&
-                    glassOpacity <= MAX_GLASS_OPACITY
-                  ) {
-                    updateSettings({ glassOpacity });
-                  }
-                }}
-                step={5}
-                style={glassOpacitySliderStyle}
-                type="range"
-                value={settings.glassOpacity}
+              <SettingSlider
+                id="glass-speed"
+                label={gt`Liquid glass animation speed`}
+                max={MAX_GLASS_SPEED}
+                min={MIN_GLASS_SPEED}
+                onChange={setGlassSpeed}
+                step={0.1}
+                value={glassSpeed}
               />
             </div>
           }
         />
+
+        <GlassTintRow
+          kind="control"
+          description={gt`Set how much tint covers glass buttons and fields. Lower shows more of what is behind them.`}
+          label={gt`Button glass tint`}
+          resetLabel={gt`Reset button glass tint to default`}
+        />
+
+        <GlassTintRow
+          kind="card"
+          description={gt`Set how much tint covers glass menus, cards and popups. Higher makes their text easier to read.`}
+          label={gt`Card glass tint`}
+          resetLabel={gt`Reset card glass tint to default`}
+        />
+
+        <SettingsRow
+          {...searchableSetting("composer-glass")}
+          description={gt`Draw the message box as liquid glass. Off, it gets a plain frosted background and its buttons stay glass.`}
+          resetAction={
+            composerGlass ? null : (
+              <SettingResetButton
+                ariaLabel={gt`Reset glass message box to default`}
+                onClick={() => setComposerGlass(true)}
+              />
+            )
+          }
+          control={
+            <Switch
+              checked={composerGlass}
+              onCheckedChange={(checked) => setComposerGlass(Boolean(checked))}
+              aria-label={gt`Glass message box`}
+            />
+          }
+        />
+
+        {isElectron ? (
+          <SettingsRow
+            {...searchableSetting("context-menu-style")}
+            description={gt`Choose between system menus and T3 Code's own menus when you right-click.`}
+            resetAction={
+              contextMenuStyle !== DEFAULT_CONTEXT_MENU_STYLE ? (
+                <SettingResetButton
+                  ariaLabel={gt`Reset right-click menus to default`}
+                  onClick={() => setContextMenuStyle(DEFAULT_CONTEXT_MENU_STYLE)}
+                />
+              ) : null
+            }
+            control={
+              <div className="w-full sm:w-40">
+                <Select
+                  value={contextMenuStyle}
+                  onValueChange={(value) => {
+                    if (value === "native" || value === "t3code") setContextMenuStyle(value);
+                  }}
+                >
+                  <SelectTrigger
+                    size="sm"
+                    className="w-full min-w-0"
+                    aria-label={gt`Right-click menus`}
+                  >
+                    <SelectValue>
+                      {contextMenuStyle === "native" ? gt`System (default)` : gt`T3 Code`}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectPopup align="end" alignItemWithTrigger={false}>
+                    <SelectItem value="native">{gt`System (default)`}</SelectItem>
+                    <SelectItem value="t3code">{gt`T3 Code`}</SelectItem>
+                  </SelectPopup>
+                </Select>
+              </div>
+            }
+          />
+        ) : null}
+
+        <WallpaperSettingsRows />
 
         <SettingsRow
           {...searchableSetting("shared-panel-width")}
@@ -444,14 +538,12 @@ export function AppearanceSettingsPanel() {
                   >
                     {settings.panelAnimationDurationMs} ms
                   </output>
-                  <input
-                    aria-label={gt`Panel animation duration`}
-                    className="settings-slider min-w-0 flex-1"
+                  <SettingSlider
                     id="panel-animation-duration"
+                    label={gt`Panel animation duration`}
                     max={MAX_PANEL_ANIMATION_DURATION_MS}
                     min={MIN_PANEL_ANIMATION_DURATION_MS}
-                    onChange={(event) => {
-                      const panelAnimationDurationMs = Number(event.currentTarget.value);
+                    onChange={(panelAnimationDurationMs) => {
                       if (
                         Number.isInteger(panelAnimationDurationMs) &&
                         panelAnimationDurationMs >= MIN_PANEL_ANIMATION_DURATION_MS &&
@@ -461,8 +553,6 @@ export function AppearanceSettingsPanel() {
                       }
                     }}
                     step={25}
-                    style={panelAnimationDurationSliderStyle}
-                    type="range"
                     value={settings.panelAnimationDurationMs}
                   />
                 </div>

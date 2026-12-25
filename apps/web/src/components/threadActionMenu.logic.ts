@@ -9,6 +9,13 @@ import type { MessageResolver } from "../i18n/messages";
 export type ThreadActionMenuId =
   | "find"
   | "popout"
+  | "show-in-folders"
+  | "move-to-folder"
+  | `move-to-folder:${string}`
+  | "gtd-tier"
+  | "gtd-tier:active"
+  | "gtd-tier:staging"
+  | "gtd-tier:vault"
   | "new-thread-on-branch"
   | "turn-into-project"
   | "project-settings"
@@ -111,6 +118,13 @@ export interface ThreadActionMenuState {
   /** Labs pop-out windows are on, or the thread has a window to return from. */
   readonly canPopout?: boolean;
   readonly isPoppedOut?: boolean;
+  readonly canShowInFolders?: boolean;
+  readonly gtdTier?: "active" | "staging" | "vault" | undefined;
+  readonly folderMoveTargets?: ReadonlyArray<{
+    readonly id: string;
+    readonly label: string;
+    readonly checked: boolean;
+  }> | null;
   /** False where no inline title editor is rendered, such as sidebar search results. */
   readonly canRename?: boolean;
   readonly grouped?: boolean;
@@ -164,11 +178,20 @@ export type SidebarThreadMenuState = Omit<
  * Hand off are only submenus; their children decide.
  */
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
+  if (
+    action === "move-to-folder" ||
+    action.startsWith("move-to-folder:") ||
+    action === "gtd-tier" ||
+    action.startsWith("gtd-tier:")
+  ) {
+    return false;
+  }
   return ![
     "find",
     "organize",
     "hand-off",
     "popout",
+    "show-in-folders",
     "new-thread-on-branch",
     "project-settings",
     "mark-unread",
@@ -414,11 +437,57 @@ export function buildSidebarThreadMenuItems(
               },
         ]
       : []),
+    ...(state.gtdTier !== undefined
+      ? [
+          {
+            id: "gtd-tier" as const,
+            label: resolve(msg("Shelf")),
+            children: [
+              {
+                id: "gtd-tier:active" as const,
+                label: resolve(msg("Active")),
+                checked: state.gtdTier === "active",
+              },
+              {
+                id: "gtd-tier:staging" as const,
+                label: resolve(msg("Staging (···)")),
+                checked: state.gtdTier === "staging",
+              },
+              {
+                id: "gtd-tier:vault" as const,
+                label: resolve(msg("Vault (··· ···)")),
+                checked: state.gtdTier === "vault",
+              },
+            ],
+          },
+        ]
+      : []),
     ...(state.hasCompletedRun && !state.isRunning
       ? [{ id: "mark-unread" as const, label: resolve(msg("Mark unread")) }]
       : []),
   ];
   const organize: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
+    ...(state.canShowInFolders
+      ? [
+          {
+            id: "show-in-folders" as const,
+            label: resolve(msg("Show in Folders")),
+          },
+        ]
+      : []),
+    ...(state.folderMoveTargets && state.folderMoveTargets.length > 0
+      ? [
+          {
+            id: "move-to-folder" as const,
+            label: resolve(msg("Move to folder")),
+            children: state.folderMoveTargets.map((target) => ({
+              id: `move-to-folder:${target.id}` as const,
+              label: target.label,
+              checked: target.checked,
+            })),
+          },
+        ]
+      : []),
     ...(state.grouped !== undefined
       ? [
           {
@@ -559,6 +628,29 @@ export function buildThreadActionMenuItems(
             id: "popout" as const,
             label: resolve(msg("Pop out into window")),
             icon: "square-arrow-out-up-right",
+          },
+        ]
+      : []),
+    ...(state.canShowInFolders
+      ? [
+          {
+            id: "show-in-folders" as const,
+            label: resolve(msg("Show in Folders")),
+            icon: "folder-tree",
+          },
+        ]
+      : []),
+    ...(state.folderMoveTargets && state.folderMoveTargets.length > 0
+      ? [
+          {
+            id: "move-to-folder" as const,
+            label: resolve(msg("Move to folder")),
+            icon: "folder",
+            children: state.folderMoveTargets.map((target) => ({
+              id: `move-to-folder:${target.id}` as const,
+              label: target.label,
+              checked: target.checked,
+            })),
           },
         ]
       : []),

@@ -6,7 +6,7 @@ import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { foldSearchText } from "@t3tools/shared/path";
 import { useMessages, T, useGT } from "gt-react";
-import { FolderXIcon, MessageSquareDashedIcon, SearchIcon } from "lucide-react";
+import { FolderXIcon, MessageSquareDashedIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { textDirection } from "~/textDirection";
 
@@ -32,7 +32,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../ui/dialog";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
+import { SearchField } from "../ui/search-field";
 import { Radio, RadioGroup } from "../ui/radio-group";
 import { toastManager } from "../ui/toast";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
@@ -194,33 +194,16 @@ function ThreadWorkspaceDialog({ request }: { readonly request: ThreadWorkspaceD
             )}
           </DialogDescription>
           {mode === "project" ? (
-            <InputGroup>
-              <InputGroupAddon>
-                <SearchIcon aria-hidden="true" />
-              </InputGroupAddon>
-              {/* Native search inputs clear on Escape even during IME composition. */}
-              <InputGroupInput
-                ref={searchInputRef}
-                type="text"
-                role="searchbox"
-                enterKeyHint="search"
-                aria-label={searchLabel}
-                placeholder={searchLabel}
-                value={search}
-                onValueChange={setSearch}
-                onKeyDown={(event) => {
-                  if (event.key !== "Escape" || event.defaultPrevented) return;
-                  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-                  const composing = event.nativeEvent.isComposing || event.keyCode === 229;
-                  if (!composing && !search && !event.repeat) return;
-                  event.stopPropagation();
-                  if (composing) return;
-                  event.preventDefault();
-                  setSearch("");
-                }}
-                disabled={pending}
-              />
-            </InputGroup>
+            <SearchField
+              ref={searchInputRef}
+              className="w-full"
+              enterKeyHint="search"
+              aria-label={searchLabel}
+              placeholder={searchLabel}
+              value={search}
+              onValueChange={setSearch}
+              disabled={pending}
+            />
           ) : null}
         </DialogHeader>
         <DialogPanel>

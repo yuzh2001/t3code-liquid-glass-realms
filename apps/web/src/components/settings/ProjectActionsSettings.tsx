@@ -170,7 +170,12 @@ export function ProjectActionsSettings() {
                 >
                   {fileScript.name}
                 </div>
-                <div className="truncate font-mono text-muted-foreground">{fileScript.command}</div>
+                <div
+                  className="truncate font-mono text-muted-foreground"
+                  data-slot="picker-row-description"
+                >
+                  {fileScript.command}
+                </div>
               </div>
             </MenuItem>
           ))}

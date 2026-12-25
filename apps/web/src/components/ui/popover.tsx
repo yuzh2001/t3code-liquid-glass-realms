@@ -1,6 +1,10 @@
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
+import { use } from "react";
 
+import { GlassCard } from "~/components/liquid-glass/glass-card";
+import { GlassPopupContext, GlassPopupSurface } from "~/components/liquid-glass/glass-popup";
 import { cn } from "~/lib/utils";
+import { panelSlideMotionStyle } from "~/panelSlideMotion";
 
 import { renderClosingPositioner } from "./closing-positioner";
 import { OpenPopupRegistration, PopupActionsProvider, usePopupActionsRef } from "./open-popups";
@@ -35,12 +39,13 @@ const popoverPopupWidthClassName = {
 const popoverViewportPaddingClassName = {
   default: "py-4 [--viewport-inline-padding:--spacing(4)]",
   compact: "py-2 [--viewport-inline-padding:--spacing(3)]",
-  none: "rounded-[calc(var(--radius-lg)-1px)] py-0 [--viewport-inline-padding:0px]",
+  none: "py-0 [--viewport-inline-padding:0px]",
 } as const;
 
 function PopoverPopup({
   children,
   className,
+  style,
   padding = "default",
   variant = "default",
   width = "auto",
@@ -56,7 +61,7 @@ function PopoverPopup({
   ...props
 }: PopoverPrimitive.Popup.Props & {
   padding?: keyof typeof popoverViewportPaddingClassName;
-  variant?: "default" | "panel";
+  variant?: "default" | "card" | "panel" | "panel-slide";
   side?: PopoverPrimitive.Positioner.Props["side"];
   align?: PopoverPrimitive.Positioner.Props["align"];
   sideOffset?: PopoverPrimitive.Positioner.Props["sideOffset"];
@@ -71,6 +76,14 @@ function PopoverPopup({
   // Viewport rekeys on close; persistent single-trigger forms need stable containers for drafts and submit
   // guards.
   const Viewport = keepMounted ? "div" : PopoverPrimitive.Viewport;
+  // `panel-slide` is the panel treatment plus a top-right reveal; the reveal lives on the
+  // popup itself because base-ui only waits for the popup's own animations before unmounting it.
+  const isPanel = variant === "panel" || variant === "panel-slide";
+  // Inside a liquid glass popup the trigger's glass becomes this popup's surface, in place of
+  // its fill, border, shadow and scale-in.
+  const glass = use(GlassPopupContext);
+  // Any other popup but a panel is a liquid glass card.
+  const surface = !glass && !isPanel;
   return (
     <PopoverPrimitive.Portal container={usePortalContainer()} keepMounted={keepMounted}>
       {/* A kept-mounted portal stays mounted while closed, so it cannot tell when it is open. */}
@@ -87,14 +100,14 @@ function PopoverPopup({
         alignOffset={alignOffset}
         anchor={anchor}
         collisionAvoidance={collisionAvoidance}
-        collisionPadding={variant === "panel" ? 0 : undefined}
+        collisionPadding={isPanel ? 0 : undefined}
         className={cn(
           "h-(--positioner-height) max-h-(--available-height) w-(--positioner-width) max-w-(--available-width) data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0",
           // Kept-mounted positioners first paint at the window origin, so a transform transition slides them in from there.
           !keepMounted && "transition-transform data-instant:transition-none",
           // A panel opened as a popover joins the popover tier (50), so a resized preview
           // mini-player (47–49) never paints over it.
-          variant === "panel"
+          isPanel
             ? "z-50 w-[min(calc(var(--thread-details-panel-width)+--spacing(4)),calc(var(--anchor-width)---spacing(2)))] transition-[top] duration-150 ease-out data-instant:transition-[top] motion-reduce:transition-none motion-reduce:data-instant:transition-none"
             : "z-[130]",
         )}
@@ -105,36 +118,67 @@ function PopoverPopup({
       >
         <PopoverPrimitive.Popup
           className={cn(
-            "relative flex h-(--popup-height,auto) w-(--popup-width,auto) origin-(--transform-origin) rounded-lg text-popover-foreground outline-none transition-[width,height,scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] has-data-[slot=calendar]:rounded-xl has-data-[slot=calendar]:before:rounded-[calc(var(--radius-xl)-1px)] data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
-            variant !== "panel" && "dropdown-glass",
-            // Without it, Chromium re-snaps text after the scale-in at fractional zoom, so hovered rows jump a pixel.
-            "will-change-[scale]",
-            // Electron drag hit-testing ignores z-index; popups over a drag region would swallow hover.
-            "[-webkit-app-region:no-drag]",
-            tooltipStyle &&
-              "w-fit rounded-md text-xs shadow-md/5 before:rounded-[calc(var(--radius-md)-1px)]",
-            !tooltipStyle &&
-              variant !== "panel" &&
-              "shadow-[0_16px_40px_-18px_rgb(0_0_0/55%)] dark:shadow-[0_18px_44px_-18px_rgb(0_0_0/80%)]",
-            width !== "auto" && ["max-w-[calc(100vw-2rem)]", popoverPopupWidthClassName[width]],
-            variant === "panel" &&
-              "w-full overflow-visible rounded-none border-0 bg-transparent shadow-none before:hidden [backdrop-filter:none] [-webkit-backdrop-filter:none]",
+            glass
+              ? // Looks like a 25px circle (--eq), like every glass card; the content sits 4px in.
+                "relative flex h-(--popup-height,auto) w-(--popup-width,auto) rounded-glass-card p-1 text-popover-foreground outline-none [-webkit-app-region:no-drag]"
+              : "relative flex h-(--popup-height,auto) w-(--popup-width,auto) origin-(--transform-origin) text-popover-foreground outline-none transition-[width,height,scale,opacity] data-ending-style:opacity-0 data-starting-style:opacity-0",
+            !glass && [
+              // A slide replaces the scale-in, so the two never stack on the same popup.
+              variant !== "panel-slide" &&
+                "data-ending-style:scale-98 data-starting-style:scale-98",
+              // Without it, Chromium re-snaps text after the scale-in at fractional zoom, so hovered rows jump a pixel.
+              "will-change-[scale]",
+              // Electron drag hit-testing ignores z-index; popups over a drag region would swallow hover.
+              "[-webkit-app-region:no-drag]",
+              // A menu's corner, under half the height of two lines of text, so only a one-line
+              // popover is drawn as a capsule; a tooltip-style one has a tooltip's corner, and a
+              // popover that holds a whole surface the command palette's (--eq).
+              surface &&
+                (tooltipStyle
+                  ? "w-fit rounded-2xl text-xs"
+                  : variant === "card"
+                    ? "rounded-glass-card"
+                    : "rounded-glass-popup"),
+              width !== "auto" && ["max-w-[calc(100vw-2rem)]", popoverPopupWidthClassName[width]],
+              isPanel && "w-full overflow-visible rounded-none",
+              variant === "panel-slide" &&
+                // `translate-*` and `scale-*` set individual transform properties, so `transform` would not transition them.
+                "origin-top-right transition-[translate,scale,width,height,opacity] duration-(--panel-reveal-open-duration) ease-(--panel-reveal-open-ease) data-ending-style:duration-(--panel-reveal-close-duration) data-ending-style:ease-(--panel-reveal-close-ease) data-ending-style:translate-x-2 data-ending-style:-translate-y-1.5 data-ending-style:scale-95 data-starting-style:translate-x-2 data-starting-style:-translate-y-1.5 data-starting-style:scale-95 motion-reduce:transition-none",
+            ],
             className,
           )}
+          style={
+            variant === "panel-slide"
+              ? (state) => ({
+                  ...panelSlideMotionStyle,
+                  ...(typeof style === "function" ? style(state) : style),
+                })
+              : style
+          }
+          // The reveal scales the popup's glass from its corner.
+          data-glass-scaled={variant === "panel-slide" || undefined}
           data-slot="popover-popup"
+          {...(glass && { "data-glass-popup": "", "data-glass-skip": "" })}
+          // A liquid glass card in place of the fill, border and shadow; `live`, as every popup.
+          render={surface ? <GlassCard live /> : undefined}
           {...props}
         >
+          {glass ? <GlassPopupSurface popup={glass} /> : null}
           <Viewport
             className={cn(
               "relative size-full max-h-(--available-height) overflow-clip px-(--viewport-inline-padding) has-data-[slot=calendar]:p-2 data-instant:transition-none **:data-current:data-ending-style:opacity-0 **:data-current:data-starting-style:opacity-0 **:data-previous:data-ending-style:opacity-0 **:data-previous:data-starting-style:opacity-0 **:data-current:w-[calc(var(--popup-width)-2*var(--viewport-inline-padding)-2px)] **:data-previous:w-[calc(var(--popup-width)-2*var(--viewport-inline-padding)-2px)] **:data-current:opacity-100 **:data-previous:opacity-100 **:data-current:transition-opacity **:data-previous:transition-opacity",
               tooltipStyle && padding === "default"
                 ? "py-1 [--viewport-inline-padding:--spacing(2)]"
                 : popoverViewportPaddingClassName[padding],
-              !tooltipStyle && "not-data-transitioning:overflow-y-auto",
-              variant === "panel" &&
-                "overflow-visible py-2 [--viewport-inline-padding:--spacing(2)]",
+              // A panel scrolls inside its own card; a scrolling viewport would clip the card's shadow.
+              !tooltipStyle && !isPanel && "not-data-transitioning:overflow-y-auto",
+              isPanel && "overflow-visible py-2 [--viewport-inline-padding:--spacing(2)]",
+              surface && "rounded-[inherit]",
+              // Concentric: 25 − the 4px padding.
+              glass && "max-h-[calc(var(--available-height)-1rem)] rounded-[calc(21*var(--eq))]",
             )}
             data-slot="popover-viewport"
+            {...(glass && { "data-glass-list": "" })}
           >
             {children}
           </Viewport>

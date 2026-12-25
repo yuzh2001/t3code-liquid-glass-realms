@@ -458,7 +458,8 @@ export default defineConfig(({ command, mode }) => {
       command === "build"
         ? import("@generaltranslation/compiler").then(({ vite }) => vite())
         : undefined,
-      react({ compiler: true }),
+      // The liquid glass kit manages its own refs and frames and is not written for the compiler.
+      react({ compiler: true, exclude: [/\/node_modules\//, /\/components\/liquid-glass\//] }),
       tailwindPlugins(bundledDev),
       warmBundledDevPlugin(),
       bundledDev ? bundledDevStableNamesPlugin() : undefined,

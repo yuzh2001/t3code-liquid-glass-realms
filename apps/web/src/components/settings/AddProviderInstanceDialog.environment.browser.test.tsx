@@ -1,7 +1,7 @@
 import type { AcpRegistrySearchAgent } from "@t3tools/contracts/acpRegistry";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../../test/render";
@@ -108,14 +108,13 @@ const dialog = () => (
     onOpenChange={actions.onOpenChange}
   />
 );
-function button(label: string) {
-  const found = [...document.querySelectorAll("button")].find(
-    (element) => element.textContent?.trim() === label,
-  );
-  expect(found, `button ${label}`).toBeDefined();
-  return found!;
-}
-const click = (label: string) => act(async () => button(label).click());
+// By accessible name: a glass button's label that changed also holds its letters, hidden from it.
+const click = (label: string) =>
+  act(async () => {
+    const button = page.getByRole("button", { name: label, exact: true }).element();
+    if (!(button instanceof HTMLElement)) throw new Error(`button ${label}`);
+    button.click();
+  });
 const input = (selector: string) => {
   const found = document.querySelector<HTMLInputElement>(selector);
   expect(found, selector).not.toBeNull();

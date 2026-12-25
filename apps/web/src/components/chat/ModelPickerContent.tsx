@@ -18,6 +18,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import {
   memo,
+  use,
   useState,
   useEffect,
   useEffectEvent,
@@ -27,8 +28,10 @@ import {
   type RefObject,
 } from "react";
 import { ChevronRightIcon } from "lucide-react";
+import { GlideThumb } from "../GlideThumb";
 import { ModelListRow } from "./ModelListRow";
 import { ModelPickerSidebar } from "./ModelPickerSidebar";
+import { GlassPopupContext } from "../liquid-glass/glass-popup";
 import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
 import { getProviderStatusMessage, hasProviderSetup } from "./ProviderStatusBanner";
 import {
@@ -281,11 +284,16 @@ function ModelPickerList({
   itemKeys,
   extraData,
   renderItem,
+  glideKey,
+  onGlass,
 }: {
   listRef: RefObject<LegendListRef | null>;
   itemKeys: ReadonlyArray<string>;
   extraData: unknown;
   renderItem: (props: { item: string; index: number }) => ReactNode;
+  /** The selected model's key when one row is selected; a raised thumb marks it. */
+  glideKey: string | null | undefined;
+  onGlass: boolean;
 }) {
   const gt = useGT();
   const [showTopScrollFade, setShowTopScrollFade] = useState(false);
@@ -300,6 +308,7 @@ function ModelPickerList({
 
   return (
     <div
+      data-glide-scope
       className={cn(
         "relative min-h-0 overflow-hidden pr-px",
         itemKeys.length > 0 ? "flex-1" : "h-0",
@@ -317,6 +326,22 @@ function ModelPickerList({
           recycleItems
           contentContainerClassName="pl-2 pr-px"
           ItemSeparatorComponent={ModelListSeparator}
+          // A zero-height header scrolls with the rows, so the thumb inside it does too.
+          ListHeaderComponent={
+            glideKey === undefined ? null : (
+              <div className="relative h-0">
+                <GlideThumb
+                  chosenKey={glideKey}
+                  observeStyle
+                  className={
+                    onGlass
+                      ? "rounded-full bg-foreground/[0.08]"
+                      : "rounded-sm bg-foreground/[0.09] shadow-xs/5 ring-1 ring-foreground/[0.06] ring-inset"
+                  }
+                />
+              </div>
+            )
+          }
           onLayout={updateScrollFades}
           onScroll={updateScrollFades}
           onReady={updateScrollFades}
@@ -648,33 +673,37 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   );
   const isLocked = lockedProvider !== null;
   const isSearching = searchQuery.trim().length > 0;
+  // On a glass popup the rail, search and list share the card's one surface.
+  const onGlass = use(GlassPopupContext) !== null;
   // Fit the tallest tab so switching tabs never resizes the popup and moves the rail under the cursor.
-  const tallestTabUnits = (() => {
-    const unitsByTab = new Map<ProviderInstanceId | "favorites", number>();
-    const addRow = (tab: ProviderInstanceId | "favorites") => {
-      const previous = unitsByTab.get(tab);
-      unitsByTab.set(
-        tab,
-        previous === undefined ? ROW_UNITS : previous + ROW_SEPARATOR_UNITS + ROW_UNITS,
-      );
-    };
-    const tabsWithLegacyRow = new Set<ProviderInstanceId>();
-    for (const model of flatModels) {
-      if (!matchesLockedProvider(model)) continue;
-      const isFavorite = favoritesSet.has(providerModelKey(model.instanceId, model.slug));
-      if (isFavorite) addRow("favorites");
-      if (model.isLegacy && !isFavorite) {
-        tabsWithLegacyRow.add(model.instanceId);
-      } else {
-        addRow(model.instanceId);
-      }
-    }
-    for (const instanceId of tabsWithLegacyRow) addRow(instanceId);
-    for (const [instanceId, subProviders] of subProvidersByInstance) {
-      for (const _subProvider of subProviders) addRow(instanceId);
-    }
-    return Math.max(0, ...unitsByTab.values());
-  })();
+  const tallestTabUnits = props.docked
+    ? 0
+    : (() => {
+        const unitsByTab = new Map<ProviderInstanceId | "favorites", number>();
+        const addRow = (tab: ProviderInstanceId | "favorites") => {
+          const previous = unitsByTab.get(tab);
+          unitsByTab.set(
+            tab,
+            previous === undefined ? ROW_UNITS : previous + ROW_SEPARATOR_UNITS + ROW_UNITS,
+          );
+        };
+        const tabsWithLegacyRow = new Set<ProviderInstanceId>();
+        for (const model of flatModels) {
+          if (!matchesLockedProvider(model)) continue;
+          const isFavorite = favoritesSet.has(providerModelKey(model.instanceId, model.slug));
+          if (isFavorite) addRow("favorites");
+          if (model.isLegacy && !isFavorite) {
+            tabsWithLegacyRow.add(model.instanceId);
+          } else {
+            addRow(model.instanceId);
+          }
+        }
+        for (const instanceId of tabsWithLegacyRow) addRow(instanceId);
+        for (const [instanceId, subProviders] of subProvidersByInstance) {
+          for (const _subProvider of subProviders) addRow(instanceId);
+        }
+        return Math.max(0, ...unitsByTab.values());
+      })();
   const lockedDisabledInstanceIds = (() => {
     if (!isLocked) {
       return undefined;
@@ -979,7 +1008,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         ref={pickerContentRef}
         className={cn(
           "relative flex w-screen max-w-90 flex-row overflow-hidden",
-          props.docked ? "max-sm:h-56 max-sm:w-full max-sm:max-w-none" : "max-h-86.5",
+          // Docked, it fills what the effort band under it leaves, and takes the column's old width.
+          props.docked
+            ? "min-h-0 max-w-100 flex-1 max-sm:h-56 max-sm:w-full max-sm:max-w-none max-sm:flex-none"
+            : "max-h-86.5",
         )}
         // Docked, the popup sets the height; a minimum here would overflow short windows.
         style={
@@ -1001,6 +1033,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             instanceEntries={sidebarInstanceEntries}
             badgeTextByInstanceId={badgeTextByInstanceId}
             showFavorites
+            onGlass={onGlass}
             {...(props.onAddProvider ? { onAddProvider: props.onAddProvider } : {})}
             {...(selectableUnavailableInstanceIds ? { selectableUnavailableInstanceIds } : {})}
             {...(lockedDisabledInstanceIds
@@ -1062,11 +1095,13 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         >
           <div
             className={cn(
-              "flex min-h-0 flex-1 flex-col overflow-hidden bg-muted/40",
-              showSidebar && "border-l border-border/70",
+              "flex min-h-0 flex-1 flex-col overflow-hidden",
+              !onGlass && "bg-muted/40",
+              showSidebar && !onGlass && "border-l border-border/70",
             )}
           >
             <ComboboxSearchInput
+              well
               ref={searchInputRef}
               placeholder={gt`Search models...`}
               value={searchQuery}
@@ -1160,6 +1195,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
 
             <ModelPickerList
               listRef={modelListRef}
+              onGlass={onGlass}
+              glideKey={selectedModelKeys === undefined ? activeModelKey : undefined}
               itemKeys={filteredItemKeys}
               extraData={modelListExtraData}
               renderItem={({ item: modelKey, index }) => {
@@ -1203,7 +1240,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                             </Badge>
                           ) : null}
                         </div>
-                        <div className="mt-1 text-xs font-normal leading-snug text-muted-foreground">
+                        <div
+                          className="mt-1 text-xs font-normal leading-snug text-muted-foreground"
+                          data-slot="picker-row-description"
+                        >
                           {subProviderSection.unavailableReason ??
                             gt`${plural(
                               { count: subProviderSection.models.length },
@@ -1250,6 +1290,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                         ? selectedModelKeySet.has(modelKey)
                         : modelKey === activeModelKey
                     }
+                    glideSelection={selectedModelKeys === undefined}
                     favoriteStarOnHover={selectedInstanceId === "favorites" && !isSearching}
                     showInstanceBadge={badgedInstanceIds.has(model.instanceId)}
                     providerBadgeText={badgeTextByInstanceId.get(model.instanceId)}

@@ -21,6 +21,7 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { SearchField } from "../ui/search-field";
 import { Switch } from "../ui/switch";
 import { CustomModelEditor } from "./CustomModelEditor";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -246,20 +247,11 @@ export function ProviderModelsSection({
     <div className="lg:flex lg:h-full lg:min-h-0 lg:flex-col">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {showFilter ? (
-          <Input
+          <SearchField
             value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape" || event.nativeEvent.isComposing || event.keyCode === 229)
-                return;
-              if (!filter && !event.repeat) return;
-              event.stopPropagation();
-              setFilter("");
-            }}
+            onValueChange={setFilter}
             placeholder={gt`Filter models`}
-            size="sm"
             className="w-56 max-w-full"
-            spellCheck={false}
             aria-label={gt`Filter models`}
           />
         ) : null}

@@ -1,123 +1,88 @@
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
-  </a>
-</p>
+# Liquid Glass + Realms Custom Frontend for T3 Code
 
-<h1 align="center">T3 Code</h1>
+An unofficial, web-UI-only custom frontend for [T3 Code](https://github.com/pingdotgg/t3code) that combines **Liquid Glass** visuals, **Realms & Virtual Folders** sidebar organization, **nested GTD staging/vault shelves**, and **per-thread speed & cache-hit stats** — rebased/merged onto upstream `v0.1.18-nightly.20261225.6774`.
 
-<p align="center">The open-source control plane for coding agents.</p>
+Runs directly on top of the stock T3 Code desktop app and server via **View → Use Custom Frontend…** with zero backend modifications.
 
-<p align="center">
-  <a href="https://t3.codes/download"><strong>Download</strong></a> ·
-  <a href="https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824">iOS</a> ·
-  <a href="https://play.google.com/store/apps/details?id=com.t3tools.t3code">Android</a> ·
-  <a href="https://app.t3.codes">Web</a> ·
-  <a href="./docs/README.md">Docs</a> ·
-  <a href="https://discord.gg/jn4EGJjrvv">Discord</a>
-</p>
+---
 
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./.github/readme/hero.webp" width="100%" alt="T3 Code on desktop with a finished Claude thread, next to the phone app asking to approve a command from Codex" />
-  </a>
-</p>
+## Credits & Upstreams
 
-T3 Code runs the coding agents on your machine and gives them one fast interface. Start a thread at your desk, then approve the next step from your phone.
+This project stands on the shoulders of two awesome community custom frontends (plus a lightweight stats patch) and upstream T3 Code:
 
-It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, GitHub Copilot, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, T3 Code can control it.
+- **[Liquid Glass Frontend (`AllenReder/t3code-liquid-glass-frontend`)](https://github.com/AllenReder/t3code-liquid-glass-frontend)** by [@AllenReder](https://github.com/AllenReder) ([T3 Swap listing](https://t3swap.vercel.app/f/liquid-glass.md)) — the entire liquid-glass visual layer, glass inputs/buttons/cards/popups, `GlideThumb` animated highlight, model picker & effort band redesign, and dark graphite palette.
+- **[Realms & Virtual Folders (`gsemet/g3code`)](https://github.com/gsemet/g3code/tree/custom-ui)** by [@gsemet](https://github.com/gsemet) ([T3 Swap listing](https://t3swap.vercel.app/f/g3code-realms.md)) — Realms project workspaces, Virtual Folders tree organization, per-thread folder overrides, notification scoping, and Settings → Labs toggles.
+- **[Speed & Cache Rate per Thread](https://t3swap.vercel.app/f/speed-and-cache.md)** by [@nihar5hah](https://github.com/nihar5hah) ([T3 Swap](https://github.com/nihar5hah/t3swap)) — live output token speed (`tok/s`) and prompt cache hit rate in the Thread Details card.
+- **[T3 Code (`pingdotgg/t3code`)](https://github.com/pingdotgg/t3code)** — the upstream open-source control plane for coding agents (MIT licensed; see [TRADEMARK.md](./TRADEMARK.md) for trademark terms).
 
-## What you get
+---
 
-- **Your subscriptions.** T3 Code does not resell tokens. It drives the agents you are already signed in to.
-- **Every agent in one place.** Change models in the middle of a thread. Let Claude hand a task to Codex.
-- **Desktop, web, and phone.** One server, and every client shows the same threads. There are apps for iOS and Android.
-- **Remote ready.** Run agents on any machine. Connect over your local network, Tailscale, or [T3 Connect](./docs/user/remote-access.md).
-- **Git built in.** Each thread can work in its own worktree. Review the diff, then commit, push, and open a pull request with one button.
-- **Fast.** Performance is a feature here. We measure it, and we treat a dropped frame as a bug.
-- **Open.** Source code is MIT licensed. If you don't like something, fork it under your own branding (see [Trademarks and forks](#trademarks-and-forks)).
+## What's Included
 
-## Install
+### 1. From Upstreams
+- **Liquid Glass UI**: translucent glass surfaces, glass button groups, capsule search/input fields, gliding selection thumb (`GlideThumb`), compact/expandable model & effort picker, and frosted overlays.
+- **Realms & Virtual Folders**: group projects into named Realms, nest projects and threads inside custom Virtual Folders, drag-and-drop reordering, and local device persistence (`Settings → Labs`).
+- **Speed & Cache Stats**: per-thread generation speed (`tok/s`) and prompt-cache hit percentage under **Thread details → Context** (Claude, Codex, OpenCode, Antigravity).
+- **Latest T3 Code (`v0.1.18-nightly.20261225.6774`)**: includes all recent upstream features such as built-in GitHub Copilot, Live tool calls, HTML preview text citations & side chats, cross-environment settings/access controls, direct LAN/Tailscale connections, and worktree storage cleanup.
 
-### Desktop app
+### 2. Additional Customizations in This Fusion
+- **Nested GTD Shelves per Project (`···` Staging → `···` Vault)**:
+  - Keep threads inside their project without clicking Settle: active sessions sit directly below the project header, with a collapsible `···` **Staging** shelf (and a nested `···` **Vault** shelf inside it) above them.
+  - Empty shelves stay hidden until you drag a thread in that project, at which point drop targets appear automatically. Also switchable from the thread right-click menu (**Shelf → Active / Staging / Vault**).
+  - Idle shelved threads stay out of the bottom Inbox, while threads needing approval or user input still surface and auto-expand when located.
+- **Persistent 3-Column Realms Status Matrix**:
+  - Realms header displays aligned **Done / Working / Waiting** columns (`已完成 / 进行中 / 等待`) that remain visible when a Realm is selected or hovered.
+  - Removed the hover edit pencil (editing is via right-click menu) and visually separated **All projects** from user-created Realms with a distinct grid icon and divider.
+- **Native T3 Icon Picker for Realms**:
+  - Reuses T3 Code's native `ProjectIconPickerDialog` (Lucide icons + colors, Emoji, Monogram) when creating/editing a Realm or via right-click → **Change icon…**.
+- **Virtual Folders Ergonomics & Fixes**:
+  - Default sorting by displayed thread activity timestamp descending (newest on top), with per-project auto-collapse past 6 threads (**Show more / Show less**).
+  - Compact status-dot gutter (warning / error / working / unread done / idle) replacing excess left indentation, and active-only project/folder status badges (idle read threads no longer light up green).
+  - Typography hierarchy where Realm / Folder / Project headers scale above session rows.
+  - `GlideThumb` `MutationObserver` observes nested subtrees (`subtree: true`) so the active highlight pill stays aligned when a new message reorders rows inside a Virtual Folder.
 
-[Download T3 Code](https://t3.codes/download) for macOS, Windows, or Linux. You can also use a package manager:
+---
 
-| Platform       | Command                                                              |
-| -------------- | -------------------------------------------------------------------- |
-| macOS          | `brew install --cask t3-code`                                        |
-| Windows        | `winget install T3Tools.T3Code` or `scoop install extras/t3code`     |
-| Arch Linux     | `yay -S t3code-bin`                                                  |
-| Nix            | `nix profile add github:NixOS/nixpkgs/nixos-unstable#t3code`         |
-| Debian, Ubuntu | `.deb` from [Releases](https://github.com/pingdotgg/t3code/releases) |
+## Build & Install
 
-If you haven't added the Extras bucket, run `scoop bucket add extras` before installing with Scoop.
-
-### Command line
-
-This installs the `t3` command. Run `t3` to start the server and open the web app.
+Requires Node.js and [Vite+ (`vp`)](https://viteplus.dev/).
 
 ```bash
-curl -fsSL https://t3.codes/install.sh | sh
+git clone https://github.com/yuzh2001/t3code-liquid-glass-realms.git
+cd t3code-liquid-glass-realms
+
+# Install dependencies
+vp i
+
+# Typecheck & run custom unit tests
+./node_modules/.bin/effect-tsgo tsc -p apps/web/tsconfig.json --noEmit
+(cd apps/web && vp test run src/lib/realms.test.ts src/components/chat/tokenStats.test.ts)
+
+# Build the custom frontend bundle
+(cd apps/web && vp build)
 ```
 
-On Windows, in PowerShell:
+Then in **T3 Code Desktop**:
+1. Open **View → Use Custom Frontend…**
+2. Select `<repo-path>/apps/web/dist` and click **Trust and Use**.
+3. Enable **Realms** and/or **Virtual Folders** under **Settings → Labs**.
 
-```powershell
-irm https://t3.codes/install.ps1 | iex
+To switch back to the official UI at any time: **View → Restore Bundled Frontend**.
+
+---
+
+## Keeping Up to Date with Upstream T3 Code
+
+```bash
+git remote add upstream https://github.com/pingdotgg/t3code.git
+git fetch upstream tag v<new-version> --no-tags
+git merge v<new-version>
+vp i
+(cd apps/web && vp build)
 ```
 
-To try it once without an install, run `npx t3@latest`.
+---
 
-### Phone
+## License & Disclaimer
 
-Get the app from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Google Play](https://play.google.com/store/apps/details?id=com.t3tools.t3code). Then follow [remote access](./docs/user/remote-access.md) to connect it to your computer.
-
-### Sign in to an agent
-
-T3 Code needs one agent that is installed and signed in. For example, install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`.
-
-[Provider setup](./docs/user/install.md#providers) has the steps for each agent. [Install T3 Code](./docs/user/install.md) covers nightly builds, AppImage, WSL, and NixOS.
-
-## "Wait, what are you selling me?"
-
-Nothing. We built T3 Code because we wanted the best possible development experience with agents. We were inspired by existing solutions like the Codex desktop app, Conductor, Claude Desktop and Cursor Glass, but none met our bar.
-
-We wanted something performant, remote-ready, and truly open. If we ever go the wrong direction, we want you to have everything you need to fork the source code and build the tool that you want, under your own name and branding.
-
-## Documentation
-
-- [Install and first run](./docs/user/install.md)
-- [Remote access from a phone or another machine](./docs/user/remote-access.md)
-- [Permission modes](./docs/user/permission-modes.md)
-- [Source control](./docs/user/source-control.md)
-- [Connect outside agents over MCP](./docs/user/outside-agents.md)
-- [FAQ](./docs/user/faq.md)
-
-[All docs](./docs/README.md) has the full list.
-
-## Contributing
-
-We have limited review capacity. Small, focused fixes are the most likely to be merged. Features need an approved discussion first.
-
-- Read [CONTRIBUTING.md](./CONTRIBUTING.md) before you report a bug or open a pull request.
-- Put feature requests in [Ideas](https://github.com/pingdotgg/t3code/discussions/categories/ideas).
-- Build from source with the [development runbook](./docs/operations/00_development.md#first-checkout). The [architecture overview](./docs/internals/01_architecture.md) explains how it works.
-- Get help in [Discord](https://discord.gg/jn4EGJjrvv).
-
-## License
-
-The source code in this repository is licensed under the [MIT License](./LICENSE).
-
-## Trademarks and forks
-
-The MIT license applies **only to the source code**. It does not grant any rights to T3 Tools, Inc.'s trademarks, branding, or trade dress, including the **T3 Code** name, wordmark, logos, and application icons.
-
-If you fork, redistribute, or build on T3 Code's source code:
-
-- **Use your own branding.** Replace the T3 Code name, wordmark, logos, and application icons in any public fork, redistributed build, website, package, or app store listing.
-- **Be explicitly clear that your project is unofficial.** Do not use the T3 Code name, wordmark, logo, or branding in your own projects without making it unmistakably clear that your project is unofficial and not affiliated with or endorsed by T3 Tools, Inc.
-
-Using our name, wordmark, logo, or branding in a way that suggests official status or affiliation is trademark infringement and unlawful. **Any project indicating or implying that it is an official version of T3 Code when it is not will be pursued to the full extent of the law.**
-
-See [TRADEMARK.md](./TRADEMARK.md) for the full trademark and branding policy.
+Source code is licensed under the [MIT License](./LICENSE), inherited from [pingdotgg/t3code](https://github.com/pingdotgg/t3code). This is an independent community custom frontend and is not affiliated with or endorsed by Ping Labs / T3 Code.

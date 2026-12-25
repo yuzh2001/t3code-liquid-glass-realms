@@ -2,12 +2,11 @@ import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } fr
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
-import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
-import { isHomeDraftOpen } from "../../homeDraft";
 import { shortcutLabelForCommand } from "../../keybindings";
 import {
   navigateHistory,
@@ -18,13 +17,13 @@ import { hasMcpFailuresAtom } from "../../state/presentation";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
-import { T3Wordmark } from "../T3Wordmark";
 import {
   resolveEnvironmentIdentificationPillLabel,
   resolveSidebarStageBackdropVariant,
   SidebarStageBackdrop,
   useEnvironmentStageLabel,
 } from "../SidebarStageBackdrop";
+import { GlassButtonGroup, GlassButtonGroupItem } from "../liquid-glass/glass-button-group";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
@@ -46,6 +45,8 @@ import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUp
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { PreviewCard, PreviewCardPopup, PreviewCardTrigger } from "../ui/preview-card";
+import { UsageLimitsPreview } from "../usage/UsageLimitsPreview";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
@@ -73,27 +74,23 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
     >
       {backdropVariant ? <SidebarStageBackdrop variant={backdropVariant} /> : null}
       <div className="relative top-[calc(var(--workspace-controls-top)-env(safe-area-inset-top))] z-10 ml-[calc(var(--workspace-controls-left)-env(safe-area-inset-left))] flex shrink-0 items-center md:hidden">
-        <SidebarTrigger
-          variant={backdropVariant ? "media-navigation" : "ghost"}
-          className="relative top-auto translate-y-0"
-          aria-label={gt`Toggle main sidebar`}
-        />
+        <SidebarTrigger aria-label={gt`Toggle main sidebar`} />
       </div>
-      <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
-        <div className="flex shrink-0 items-center gap-1">
-          <SidebarBrand onBackdrop={backdropVariant !== null} />
-          {isElectron ? (
-            <div className="hidden items-center md:flex">
-              <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
-              <HistoryNavigationButton direction="forward" onBackdrop={backdropVariant !== null} />
-            </div>
-          ) : null}
-        </div>
+      <div className="relative z-10 flex h-8 min-w-0 flex-1 items-center gap-x-2 overflow-hidden py-0.5">
         {pillLabel ? (
-          <div className="ml-1 flex h-7 items-center">
+          // The brand used to carry this inset; the pill keeps clear of the window controls on its own.
+          <div className="ml-[var(--workspace-titlebar-content-left)] flex h-7 min-w-0 items-center overflow-hidden">
             <Badge data-environment-identification="pill" size="sm" variant="secondary">
               {pillLabel}
             </Badge>
+          </div>
+        ) : null}
+        {isElectron ? (
+          // Right-aligned against the sidebar edge, so the buttons no longer share the titlebar inset
+          // with the sidebar toggle and the pill.
+          <div className="ml-auto hidden shrink-0 items-center md:flex">
+            <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
+            <HistoryNavigationButton direction="forward" onBackdrop={backdropVariant !== null} />
           </div>
         ) : null}
       </div>
@@ -101,7 +98,8 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   );
 });
 
-export function SidebarBrandWidthProbe({
+/** Measures what the header still needs at the narrowest sidebar: the titlebar inset and, on desktop, the history buttons. */
+export function SidebarHeaderWidthProbe({
   isElectron,
   onWidthChange,
 }: {
@@ -121,7 +119,6 @@ export function SidebarBrandWidthProbe({
       ref={observeWidth}
     >
       <div className="ml-[var(--workspace-titlebar-content-left)] flex gap-1">
-        <SidebarBrandMark onBackdrop={false} />
         {isElectron ? <div className="w-[calc(2*var(--workspace-titlebar-control-size))]" /> : null}
       </div>
     </div>
@@ -172,46 +169,6 @@ function HistoryNavigationButton({
   );
 }
 
-function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
-  const gt = useGT();
-  const router = useRouter();
-  return (
-    <Link
-      aria-label={gt`T3 Code home`}
-      className={cn(
-        "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
-        onBackdrop ? "text-white" : "text-foreground",
-      )}
-      onClick={(event) => {
-        // Modified clicks open another tab or window.
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        // Home would replace itself with this same draft, leaving a duplicate Back stop.
-        if (isHomeDraftOpen(router)) event.preventDefault();
-      }}
-      to="/"
-    >
-      <SidebarBrandMark onBackdrop={onBackdrop} />
-    </Link>
-  );
-}
-
-function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
-  return (
-    <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
-      <T3Wordmark aria-label="T3" className="h-[1cap] w-auto shrink-0" />
-      <span
-        className={cn(
-          "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",
-          onBackdrop ? "text-white/70" : "text-muted-foreground",
-        )}
-      >
-        {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
-        {"Code"}
-      </span>
-    </span>
-  );
-}
-
 function SidebarUtilityItem({
   icon,
   label,
@@ -222,17 +179,34 @@ function SidebarUtilityItem({
   onClick: () => void;
 }) {
   return (
-    // Shrinks only when the footer row runs out of room.
-    <SidebarMenuItem className="min-w-0 *:max-w-full">
-      <SharedTooltipTrigger
+    <SharedTooltipTrigger
+      render={
+        <GlassButtonGroupItem aria-label={label} onClick={onClick}>
+          {icon}
+        </GlassButtonGroupItem>
+      }
+      label={label}
+    />
+  );
+}
+
+/** The usage button previews every provider's limits on hover instead of showing a tooltip. */
+function SidebarUsageItem({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <PreviewCard>
+      <PreviewCardTrigger
+        // No open delay: the limits are the reason to hover this button.
+        delay={0}
         render={
-          <SidebarMenuButton aria-label={label} onClick={onClick} size="icon">
-            {icon}
-          </SidebarMenuButton>
+          <GlassButtonGroupItem aria-label={label} onClick={onClick}>
+            <ChartNoAxesColumnIcon />
+          </GlassButtonGroupItem>
         }
-        label={label}
       />
-    </SidebarMenuItem>
+      <PreviewCardPopup side="top" align="center" variant="card">
+        <UsageLimitsPreview />
+      </PreviewCardPopup>
+    </PreviewCard>
   );
 }
 
@@ -294,44 +268,42 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           </SidebarMenuButton>
         </SidebarMenuItem>
       ) : (
-        <>
-          <SidebarUtilityItem
-            icon={
-              <>
-                <SettingsIcon />
-                {hasMcpFailures ? (
-                  <span
-                    aria-hidden
-                    className="absolute right-1 top-1 size-2 rounded-full bg-warning ring-2 ring-sidebar"
-                  />
-                ) : null}
-              </>
-            }
-            label={gt`Settings`}
-            onClick={handleSettingsClick}
-          />
-          {pullRequestsSupported && !hiddenEntries.includes("pullRequests") ? (
+        <SidebarMenuItem className="shrink-0">
+          <GlassButtonGroup size="sm" material="clear">
             <SidebarUtilityItem
-              icon={<PullRequestGlyph.pullRequest />}
-              label={gt`Pull requests`}
-              onClick={handlePullRequestsClick}
+              icon={
+                <>
+                  <SettingsIcon />
+                  {hasMcpFailures ? (
+                    <span
+                      aria-hidden
+                      className="absolute right-1 top-1 size-2 rounded-full bg-warning ring-2 ring-sidebar"
+                    />
+                  ) : null}
+                </>
+              }
+              label={gt`Settings`}
+              onClick={handleSettingsClick}
             />
-          ) : null}
-          {issuesSupported && !hiddenEntries.includes("issues") ? (
-            <SidebarUtilityItem
-              icon={<IssueGlyph.issue />}
-              label={gt({ context: "sidebar link to the list of issues" })`Issues`}
-              onClick={handleIssuesClick}
-            />
-          ) : null}
-          {!hiddenEntries.includes("usage") ? (
-            <SidebarUtilityItem
-              icon={<ChartNoAxesColumnIcon />}
-              label={gt`Usage`}
-              onClick={handleUsageClick}
-            />
-          ) : null}
-        </>
+            {pullRequestsSupported && !hiddenEntries.includes("pullRequests") ? (
+              <SidebarUtilityItem
+                icon={<PullRequestGlyph.pullRequest />}
+                label={gt`Pull requests`}
+                onClick={handlePullRequestsClick}
+              />
+            ) : null}
+            {issuesSupported && !hiddenEntries.includes("issues") ? (
+              <SidebarUtilityItem
+                icon={<IssueGlyph.issue />}
+                label={gt({ context: "sidebar link to the list of issues" })`Issues`}
+                onClick={handleIssuesClick}
+              />
+            ) : null}
+            {!hiddenEntries.includes("usage") ? (
+              <SidebarUsageItem label={gt`Usage`} onClick={handleUsageClick} />
+            ) : null}
+          </GlassButtonGroup>
+        </SidebarMenuItem>
       )}
       <SidebarThreadUndoNotice />
       <SidebarHostPressureWarning />

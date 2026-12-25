@@ -9,9 +9,17 @@ import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
 import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
-import { mSource, msg, T, useGT, useMessages } from "gt-react";
-import { CheckIcon, ChevronRightIcon, ChevronUpIcon, WorkflowIcon } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, use, useRef, useState } from "react";
+import { mSource, msg, useGT, useMessages } from "gt-react";
+import { ChevronUpIcon, WorkflowIcon } from "lucide-react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 import type { MessageResolver } from "~/i18n/messages";
 import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
@@ -24,12 +32,10 @@ import {
   MenuRadioItemIndicator,
   MenuTrigger,
 } from "../ui/menu";
-import { Switch } from "../ui/switch";
 import type { ComposerControlSize } from "./ComposerControl";
 import { ComposerPermissionsSection, type RuntimeModeOption } from "./ComposerFooterControls";
 import { composerFloatingLayerProps, focusCheckedPermission } from "./composerEventScope";
 import { EffortGlyph, FastBolt, resolveEffortGlyph } from "./EffortGlyph";
-import { DockedPickerContext } from "./ProviderModelPicker";
 import {
   getTraitsSectionVisibility,
   type TraitsSelectionInput,
@@ -37,6 +43,11 @@ import {
   useTraitsSelection,
 } from "./TraitsPicker";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { getGlassEngine } from "../liquid-glass/engine";
+import { GlassCard } from "../liquid-glass/glass-card";
+import { followGlass } from "../liquid-glass/glass-layer";
+import { GlassLens } from "../liquid-glass/glass-lens";
+import { GlassPopupText } from "../liquid-glass/glass-popup";
 
 type SelectDescriptor = Extract<ProviderOptionDescriptor, { type: "select" }>;
 type BooleanDescriptor = Extract<ProviderOptionDescriptor, { type: "boolean" }>;
@@ -115,15 +126,16 @@ export function describeComposerEffort(
     columnControls(visibility.selectDescriptors, visibility.booleanDescriptors).effort
       ?.descriptor ?? null;
   const ultrathink = visibility.ultrathinkPromptControlled && reasoning === primary;
-  const glyph =
-    reasoning?.type === "select"
-      ? resolveEffortGlyph(
-          reasoning,
-          ultrathink
-            ? "ultrathink"
-            : getDescriptorStringValue(reasoning, modelSelection, traits.reportedModelSelection),
-        )
-      : null;
+  const level =
+    reasoning?.type !== "select"
+      ? null
+      : ultrathink
+        ? "ultrathink"
+        : getDescriptorStringValue(reasoning, modelSelection, traits.reportedModelSelection);
+  const glyph = reasoning?.type === "select" ? resolveEffortGlyph(reasoning, level) : null;
+  const spectrum = level === "ultra" || level === "ultrathink";
+  const tone = level ? (EFFORT_TONES[level] ?? null) : null;
+  const toneStyle = tone ? { color: tone } : undefined;
   // Workflow levels such as Ultracode always show their name; the setting names every level.
   const word = glyph
     ? (glyph.special ?? (effortDisplay === "label" ? glyph.label : null))
@@ -160,12 +172,27 @@ export function describeComposerEffort(
           size === "sm" && "-ms-0.5",
         )}
       >
-        {word ? (
-          <span data-composer-control-label className="max-w-24 truncate">
-            {word}
+        {word || glyph ? (
+          <span
+            data-effort-mark
+            // Its colour tints the rim of a liquid glass trigger.
+            data-glass-tint=""
+            className="relative flex min-w-0 items-center"
+          >
+            {word ? (
+              <span
+                data-composer-control-label
+                data-glass-char={spectrum ? "" : undefined}
+                className={cn("max-w-24 truncate", spectrum && SPECTRUM_TEXT)}
+                style={toneStyle}
+              >
+                {spectrum ? word : <GlassPopupText>{word}</GlassPopupText>}
+              </span>
+            ) : glyph ? (
+              <EffortGlyph count={glyph.count} filled={glyph.filled} size={size} tone={tone} />
+            ) : null}
+            <EffortNudge label={glyph?.label ?? word} spectrum={spectrum} style={toneStyle} />
           </span>
-        ) : glyph ? (
-          <EffortGlyph count={glyph.count} filled={glyph.filled} size={size} />
         ) : null}
         {display.speedIcon ? <FastBolt ultra={display.speedIcon === "ultrafast"} /> : null}
         {display.ultracode ? (
@@ -178,7 +205,7 @@ export function describeComposerEffort(
             data-composer-secondary-trait
             className="max-w-24 truncate text-xs"
           >
-            {contextWindow}
+            <GlassPopupText>{contextWindow}</GlassPopupText>
           </span>
         ) : null}
       </span>
@@ -186,224 +213,339 @@ export function describeComposerEffort(
   };
 }
 
-const COLUMN_ROW =
-  "flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-sm px-2 text-left text-sm text-foreground outline-none hover:bg-foreground/[0.09] focus-visible:bg-foreground/[0.09] disabled:cursor-not-allowed disabled:opacity-64";
-const COLUMN_LABEL = "px-2 pt-1.5 pb-1 font-medium text-muted-foreground text-xs";
+const SPECTRUM_TEXT = "effort-spectrum bg-clip-text text-transparent";
+const EFFORT_NUDGE_EVENT = "effort-nudge";
 
-function ColumnRow(props: {
-  label: string;
-  /** Shown on hover; the column is too narrow to print it under the label. */
-  description?: string | undefined;
-  selected: boolean;
-  /** The column's one tab stop: the selected level, else the first when none shows as selected. */
-  tabStop: boolean;
-  isDefault?: boolean | undefined;
-  disabled?: boolean;
-  onPick: () => void;
+/**
+ * The level's name above the mark, as a glass tip. The glass mounts only while the nudge plays,
+ * so a resting chip keeps no canvas sampling the page.
+ */
+function EffortNudge(props: {
+  label: string | null | undefined;
+  spectrum: boolean;
+  style: CSSProperties | undefined;
 }) {
-  const gt = useGT();
-  const rowProps = {
-    type: "button",
-    role: "radio",
-    "aria-checked": props.selected,
-    disabled: props.disabled,
-    "data-effort-row": true,
-    // Focus lands on a level after a model pick, and a typed letter finds one by its label.
-    "data-effort-level": props.label,
-    // Up and Down move between rows.
-    tabIndex: props.tabStop ? 0 : -1,
-    className: COLUMN_ROW,
-    onClick: props.onPick,
-  } as const;
-  const content = (
-    <>
-      <span className="min-w-0 flex-1 truncate">{props.label}</span>
-      {props.selected ? (
-        <>
-          {props.isDefault ? (
-            <span className="sr-only">{gt({ context: "marks the default option" })`Default`}</span>
-          ) : null}
-          <CheckIcon aria-hidden="true" className="size-3.5" />
-        </>
-      ) : props.isDefault ? (
-        <span className="text-muted-foreground/70 text-xs">
-          {gt({ context: "marks the default option" })`Default`}
-        </span>
-      ) : null}
-    </>
-  );
-  if (!props.description) return <button {...rowProps}>{content}</button>;
+  const [shown, setShown] = useState(false);
+  const listen = (element: HTMLSpanElement) => {
+    const onNudge = (event: Event) => {
+      setShown(true);
+      // Every nudge scales and lifts the tip, so the glass is followed each time, not only on mount.
+      followGlass(element);
+      if (event instanceof CustomEvent && event.detail instanceof Animation) {
+        // A newer nudge cancels this one and keeps the tip up for its own run.
+        event.detail.finished.then(
+          () => setShown(false),
+          () => {},
+        );
+      }
+    };
+    element.addEventListener(EFFORT_NUDGE_EVENT, onNudge);
+    return () => element.removeEventListener(EFFORT_NUDGE_EVENT, onNudge);
+  };
   return (
-    <SharedTooltipTrigger
-      render={<button {...rowProps} />}
-      label={props.description}
-      side="right"
-      className="max-w-56"
+    <span
+      ref={listen}
+      aria-hidden="true"
+      data-effort-nudge
+      data-glass-scaled
+      className="pointer-events-none absolute bottom-full left-1/2 mb-2 -translate-x-1/2 opacity-0"
     >
-      {content}
-    </SharedTooltipTrigger>
-  );
-}
-
-function moveBetweenRows(event: KeyboardEvent<HTMLElement>) {
-  const arrow = event.key === "ArrowDown" || event.key === "ArrowUp";
-  if (
-    !arrow &&
-    (event.key.length !== 1 ||
-      event.key.trim() === "" ||
-      event.ctrlKey ||
-      event.altKey ||
-      event.metaKey ||
-      event.nativeEvent.isComposing)
-  )
-    return;
-  // An option's side menu is a React child here, but it moves through its own items.
-  if (!event.currentTarget.contains(event.target as Node)) return;
-  const rows = Array.from(
-    event.currentTarget.querySelectorAll<HTMLButtonElement>("[data-effort-row]:not(:disabled)"),
-  );
-  const index = rows.findIndex((row) => row === event.currentTarget.ownerDocument.activeElement);
-  const nextLevel = (key: string) =>
-    [...rows.slice(index + 1), ...rows.slice(0, index + 1)].find((row) =>
-      row.dataset.effortLevel?.toLowerCase().startsWith(key.toLowerCase()),
-    );
-  // The typed letter goes first, so a translated level is found by its own first letter.
-  const next = arrow
-    ? rows[Math.min(rows.length - 1, Math.max(0, index + (event.key === "ArrowDown" ? 1 : -1)))]
-    : (nextLevel(event.key) ?? nextLevel(surfaceShortcutKey(event.nativeEvent) ?? event.key));
-  if (!next) return;
-  event.preventDefault();
-  event.stopPropagation();
-  next.focus();
-  next.scrollIntoView({ block: "nearest" });
-}
-
-function EffortLevels(props: { traits: TraitsSelectionInput }) {
-  const traits = useTraitsSelection(props.traits);
-  const { effort, others } = columnControls(traits.selectDescriptors, traits.booleanDescriptors);
-  if (traits.modelIsUnavailable) {
-    return (
-      <>
-        {traits.descriptors.map((descriptor) => {
-          const value = traits.currentLabel(descriptor);
-          return value ? (
-            <div key={descriptor.id}>
-              <div className={COLUMN_LABEL}>{descriptor.label}</div>
-              <div className="px-2 pb-1.5 text-muted-foreground/80 text-xs">{value}</div>
-            </div>
-          ) : null;
-        })}
-      </>
-    );
-  }
-  if (!effort && others.length === 0) return <NoEffortRow />;
-  // Ultrathink in the prompt locks the levels; the first option then holds the tab stop.
-  const locked =
-    effort?.descriptor.id === traits.primarySelectDescriptor?.id && traits.ultrathinkInBodyText;
-  return (
-    <>
-      {effort ? <EffortRows control={effort} traits={traits} locked={locked} /> : null}
-      {others.length > 0 ? (
-        <div
-          className={cn("flex flex-col gap-0.5", effort && "mt-1 border-t border-border/70 pt-1")}
-        >
-          {others.map((control, index) =>
-            control.kind === "boolean" ? (
-              <OptionSwitchRow
-                key={control.descriptor.id}
-                descriptor={control.descriptor}
-                traits={traits}
-                tabStop={(!effort || locked) && index === 0}
-              />
-            ) : (
-              <OptionMenuRow
-                key={control.descriptor.id}
-                descriptor={control.descriptor}
-                traits={traits}
-                tabStop={(!effort || locked) && index === 0}
-              />
-            ),
-          )}
-        </div>
-      ) : null}
-    </>
-  );
-}
-
-type TraitsSelection = ReturnType<typeof useTraitsSelection>;
-
-function EffortRows(props: { control: ColumnControl; traits: TraitsSelection; locked: boolean }) {
-  const gt = useGT();
-  const messages = useMessages();
-  const { control, traits } = props;
-  const { descriptor } = control;
-  if (control.kind === "boolean") {
-    return (
-      <div role="radiogroup" aria-label={descriptor.label} className="flex flex-col gap-0.5">
-        {([true, false] as const).map((value) => (
-          <ColumnRow
-            key={String(value)}
-            label={
-              value ? gt({ context: "option state" })`On` : gt({ context: "option state" })`Off`
-            }
-            selected={(control.descriptor.currentValue === true) === value}
-            tabStop={(control.descriptor.currentValue === true) === value}
-            onPick={() => traits.changeBoolean(descriptor.id, value)}
+      {shown ? (
+        // The app's tooltip look: rounded-2xl is over half the tip's height, so it draws as a capsule.
+        <GlassCard live className="rounded-2xl px-2.5 py-1 text-xs font-semibold whitespace-nowrap">
+          {/* Drawn from an attribute so the trigger carries no hidden text. */}
+          <span
+            data-label={props.label}
+            className={cn("after:content-[attr(data-label)]", props.spectrum && SPECTRUM_TEXT)}
+            style={props.style}
           />
-        ))}
-      </div>
-    );
-  }
-  const { locked } = props;
-  const value = traits.selectValue(control.descriptor);
-  const choices = selectableProviderOptionChoices(control.descriptor);
-  // An "Ultrathink:" prefix selects a level the column does not offer.
-  const shown = choices.some((option) => option.id === value);
-  return (
-    <div role="radiogroup" aria-label={descriptor.label} className="flex flex-col gap-0.5">
-      {locked ? (
-        <div className="px-2 pb-1.5 text-muted-foreground/80 text-xs">
-          {messages(ULTRATHINK_IN_BODY_NOTE)}
-        </div>
+        </GlassCard>
       ) : null}
-      {choices.map((option, index) => (
-        <ColumnRow
-          key={option.id}
-          label={option.label}
-          selected={option.id === value}
-          tabStop={shown ? option.id === value : index === 0}
-          description={option.description}
-          isDefault={option.isDefault}
-          disabled={locked}
-          onPick={() => traits.changeSelect(control.descriptor, option.id)}
-        />
-      ))}
-    </div>
-  );
-}
-
-const OPTION_ROW = cn(COLUMN_ROW, "h-auto py-1");
-
-/** An option's name over its current value. */
-function OptionRowText(props: { label: string; value: string }) {
-  return (
-    <span className="flex min-w-0 flex-1 flex-col">
-      <span className="truncate text-muted-foreground text-xs">{props.label}</span>
-      <span className="truncate">{props.value}</span>
     </span>
   );
 }
 
 /**
- * One select besides reasoning, such as an agent's session mode. It names the current choice and
- * opens the rest beside the column, so any number of options leaves the levels in place.
+ * Pops the trigger's level mark and names the new level above it. Shortcut steps change the
+ * level with the picker closed, so this is the only sign of which level they landed on.
  */
-function OptionMenuRow(props: {
-  descriptor: SelectDescriptor;
-  traits: TraitsSelection;
-  /** Holds the column's tab stop when the model has no levels. */
-  tabStop: boolean;
+export function nudgeEffortMark(scope: ParentNode | null | undefined) {
+  const mark = Array.from(scope?.querySelectorAll<HTMLElement>("[data-effort-mark]") ?? []).find(
+    (element) =>
+      !element.closest("[inert]") && element.checkVisibility({ visibilityProperty: true }),
+  );
+  if (!mark) return;
+  for (const animation of mark.getAnimations({ subtree: true })) animation.cancel();
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!still) {
+    mark.animate([{ scale: 1 }, { scale: 1.3 }, { scale: 1 }], {
+      duration: 360,
+      easing: "cubic-bezier(0.34, 1.5, 0.64, 1)",
+    });
+  }
+  const nudge = mark.querySelector("[data-effort-nudge]");
+  if (!nudge) return;
+  const lift = still ? "0px" : "3px";
+  const animation = nudge.animate(
+    [
+      { opacity: 0, translate: `-50% ${lift}` },
+      { opacity: 1, translate: "-50% 0px", offset: 0.12 },
+      { opacity: 1, translate: "-50% 0px", offset: 0.75 },
+      { opacity: 0, translate: "-50% 0px" },
+    ],
+    { duration: 1300, easing: "ease-out" },
+  );
+  nudge.dispatchEvent(new CustomEvent(EFFORT_NUDGE_EVENT, { detail: animation }));
+}
+
+/** Presses a chip in and lets it spring back, so a toggle answers the click it took. */
+function popChip(chip: HTMLElement) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  chip.animate([{ scale: 1 }, { scale: 0.92 }, { scale: 1.05 }, { scale: 1 }], {
+    duration: 340,
+    easing: "ease-out",
+  });
+}
+
+type TraitsSelection = ReturnType<typeof useTraitsSelection>;
+
+/** Level colors by id; a level outside this list stays neutral, and Ultra takes the spectrum. */
+const EFFORT_TONES: Readonly<Record<string, string>> = {
+  minimal: "var(--effort-low)",
+  low: "var(--effort-low)",
+  medium: "var(--effort-medium)",
+  high: "var(--effort-high)",
+  xhigh: "var(--effort-xhigh)",
+  max: "var(--effort-max)",
+};
+const SHORT_LEVEL_LABELS: Readonly<Record<string, string>> = {
+  minimal: "Min",
+  medium: "Med",
+  xhigh: "XHigh",
+};
+const LEVEL_BARS = 5;
+// Canvas glass paints `background-color` only; these solid stops stand in for the spectrum gradient.
+const SPECTRUM_BAR_TONES = ["#ff6b6b", "#f59e0b", "#22c55e", "#3b82f6", "#ec4899"] as const;
+// Past this many levels the signal bars no longer fit beside each name.
+const MAX_LEVELS_WITH_BARS = 6;
+const OFF_LEVEL_IDS = new Set(["off", "none"]);
+
+/** Signal bars: as many filled as the level's rank, in its color when it is the selected one. */
+function LevelBars(props: { filled: number; tone: string | null; spectrum: boolean }) {
+  return (
+    <span aria-hidden="true" data-glass-front="" className="flex h-2.5 shrink-0 items-end gap-px">
+      {Array.from({ length: LEVEL_BARS }, (_, bar) => {
+        const filled = bar < props.filled;
+        return (
+          <span
+            key={bar}
+            className={cn(
+              "w-0.5 rounded-full",
+              filled
+                ? props.spectrum
+                  ? "effort-spectrum"
+                  : "bg-current"
+                : "bg-current opacity-25",
+            )}
+            style={{
+              height: `${40 + bar * 15}%`,
+              ...(filled && props.tone ? { backgroundColor: props.tone } : {}),
+              ...(filled && props.spectrum
+                ? {
+                    backgroundColor: SPECTRUM_BAR_TONES[bar],
+                    backgroundSize: `${LEVEL_BARS * 100}% 100%`,
+                    backgroundPosition: `${(bar / (LEVEL_BARS - 1)) * 100}% 0`,
+                  }
+                : {}),
+            }}
+          />
+        );
+      })}
+    </span>
+  );
+}
+
+/**
+ * The model's reasoning levels as a radio group whose selection is a liquid glass lens. Left and
+ * Right step, Home and End jump to the ends, and a typed letter finds a level by its name.
+ */
+function EffortSlider(props: {
+  label: string;
+  choices: ReadonlyArray<{ id: string; label: string }>;
+  value: string | null | undefined;
+  /** Names the value when it is not one of the choices, such as an "Ultrathink:" prefix. */
+  fallbackLabel?: string | null | undefined;
+  onPick: (id: string) => void;
+  locked: boolean;
 }) {
+  const messages = useMessages();
+  const { label, choices, value, locked } = props;
+  // An "Ultrathink:" prefix selects a level the track does not offer.
+  const index = choices.findIndex((choice) => choice.id === value);
+  const valueId = useId();
+  // With no level checked, the group itself says what the value is.
+  const unlistedValue = index < 0 ? props.fallbackLabel : null;
+  const count = choices.length;
+  const last = count - 1;
+  const startsAtOff = OFF_LEVEL_IDS.has(choices[0]?.id ?? "");
+  const withBars = count <= MAX_LEVELS_WITH_BARS;
+  const trackRef = useRef<HTMLDivElement>(null);
+  const pick = (next: number) => {
+    const choice = choices[Math.min(last, Math.max(0, next))];
+    if (choice && choice.id !== value) props.onPick(choice.id);
+  };
+  // The lens drags the level itself, but not without WebGL2 or under reduced motion: then the
+  // level under the pointer is picked as it moves.
+  const dragPointer = useRef<number | null>(null);
+  const pickAt = (track: HTMLElement, clientX: number) => {
+    const box = track.getBoundingClientRect();
+    const cell = (box.width - 4) / count;
+    if (cell > 0) pick(Math.floor((clientX - box.left - 2) / cell));
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (locked || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing)
+      return;
+    let next: number | null = null;
+    if (event.key === "ArrowLeft") next = Math.max(0, index - 1);
+    else if (event.key === "ArrowRight") next = Math.min(last, index + 1);
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = last;
+    else if (event.key.length === 1 && event.key.trim() !== "") {
+      const key = event.key.toLowerCase();
+      const found = [...choices.slice(index + 1), ...choices.slice(0, index + 1)].find((choice) =>
+        choice.label.toLowerCase().startsWith(key),
+      );
+      next = found ? choices.indexOf(found) : null;
+    }
+    if (next === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    pick(next);
+    // Focus follows the selection, as in any radio group.
+    trackRef.current?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
+  };
+  // A model with other levels re-lays the cells: the lens slides to where its level now stands.
+  const levelsKey = choices.map((choice) => choice.id).join(" ");
+  return (
+    // No title row: the cells name the levels and the trigger names the chosen one.
+    <div className="py-1">
+      {locked ? (
+        <div className="pb-1 text-muted-foreground/80 text-xs">
+          {messages(ULTRATHINK_IN_BODY_NOTE)}
+        </div>
+      ) : null}
+      {last > 0 ? (
+        // The kit's tabs: a liquid glass lens slides between the levels, and can be dragged.
+        <div
+          ref={trackRef}
+          role="radiogroup"
+          aria-label={label}
+          aria-disabled={locked || undefined}
+          aria-describedby={unlistedValue ? valueId : undefined}
+          // Locked, no level takes focus: the group does, after a model pick and on the shortcut.
+          tabIndex={locked ? -1 : undefined}
+          data-effort-row
+          data-glass-host=""
+          className={cn(
+            "relative isolate grid h-8.5 touch-none rounded-full bg-foreground/[0.06] p-0.5 outline-none select-none",
+            locked && "cursor-not-allowed opacity-64",
+          )}
+          style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
+          onKeyDown={onKeyDown}
+          onPointerDown={(event) => {
+            if (locked || event.button !== 0) return;
+            if (
+              getGlassEngine(event.currentTarget) &&
+              !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            )
+              return;
+            if (dragPointer.current !== null) return;
+            dragPointer.current = event.pointerId;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            pickAt(event.currentTarget, event.clientX);
+          }}
+          onPointerMove={(event) => {
+            if (event.pointerId === dragPointer.current) pickAt(event.currentTarget, event.clientX);
+          }}
+          onLostPointerCapture={(event) => {
+            if (event.pointerId === dragPointer.current) dragPointer.current = null;
+          }}
+        >
+          <GlassLens
+            value={index >= 0 ? choices[index]!.id : null}
+            layout={levelsKey}
+            disabled={locked}
+          />
+          {unlistedValue ? (
+            <span id={valueId} className="sr-only">
+              {unlistedValue}
+            </span>
+          ) : null}
+          {choices.map((choice, stop) => {
+            const selected = stop === index;
+            const ultra = choice.id === "ultra";
+            return (
+              <button
+                key={choice.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                aria-label={choice.label}
+                // One tab stop: the selected level, or the first when none is.
+                tabIndex={selected || (index < 0 && stop === 0) ? 0 : -1}
+                disabled={locked}
+                // Focus lands here after a model pick and on the effort shortcut.
+                data-effort-level={choice.label}
+                data-level-id={choice.id}
+                className={cn(
+                  "relative flex min-w-0 cursor-pointer items-center justify-center gap-0.75 rounded-full px-0.5 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-not-allowed [[data-glass-moving]_&]:transition-none",
+                  selected
+                    ? "font-semibold text-foreground [[data-glass-traveling]_&]:text-muted-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+                onClick={() => pick(stop)}
+              >
+                {selected ? (
+                  <span
+                    aria-hidden="true"
+                    data-glass-highlight=""
+                    className="absolute inset-0 rounded-full bg-glass-highlight shadow-sm/5 ring-1 ring-black/5 dark:ring-white/10 [[data-glass-moving]_&]:opacity-0"
+                  />
+                ) : null}
+                <span
+                  aria-hidden="true"
+                  className="relative z-20 flex min-w-0 items-center gap-0.75"
+                >
+                  {withBars ? (
+                    <LevelBars
+                      filled={Math.min(LEVEL_BARS, startsAtOff ? stop : stop + 1)}
+                      tone={selected && !ultra ? (EFFORT_TONES[choice.id] ?? null) : null}
+                      spectrum={selected && ultra}
+                    />
+                  ) : null}
+                  <span
+                    className={cn(
+                      "truncate",
+                      selected && ultra && "effort-spectrum bg-clip-text text-transparent",
+                    )}
+                  >
+                    {SHORT_LEVEL_LABELS[choice.id] ?? choice.label}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * One select besides reasoning and speed, such as Cyber Access, a context window or an agent's
+ * mode. The chip names the option and its choice, and opens the rest upward like permissions.
+ */
+function OptionMenuChip(props: { descriptor: SelectDescriptor; traits: TraitsSelection }) {
   const gt = useGT();
   const { descriptor, traits } = props;
   const [open, setOpen] = useState(false);
@@ -427,38 +569,24 @@ function OptionMenuRow(props: {
         checked?.scrollIntoView({ block: "nearest" });
       }}
     >
-      {/* No hover opening: an opened menu takes focus, which would steal typing from search. */}
       <MenuTrigger
         render={
           <button
             ref={triggerRef}
             type="button"
-            data-effort-row
-            tabIndex={props.tabStop ? 0 : -1}
             aria-label={`${descriptor.label}: ${current}`}
-            className={cn(OPTION_ROW, "data-popup-open:bg-foreground/[0.09]")}
-            onKeyDown={(event) => {
-              if (event.key !== "ArrowRight") return;
-              event.preventDefault();
-              event.stopPropagation();
-              setOpen(true);
-            }}
+            className={cn(FOOTER_CHIP, "max-w-full")}
           />
         }
       >
-        <OptionRowText label={descriptor.label} value={current} />
-        <ChevronRightIcon
-          aria-hidden="true"
-          className="-me-1 size-3.5 shrink-0 text-muted-foreground"
-        />
+        <span className="truncate">{descriptor.label}</span>
+        <span className="truncate text-foreground">{current}</span>
+        <ChevronUpIcon aria-hidden="true" className="size-3 shrink-0" />
       </MenuTrigger>
       <MenuPopup
         ref={popupRef}
-        side="right"
+        side="top"
         align="start"
-        sideOffset={6}
-        // A full-width column on phones leaves no room beside it, so fall below or above.
-        collisionAvoidance={{ fallbackAxisSide: "end" }}
         className="max-w-72"
         data-model-picker-option-menu
         {...composerFloatingLayerProps}
@@ -473,12 +601,6 @@ function OptionMenuRow(props: {
           ) {
             setOpen(false);
           }
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== "ArrowLeft") return;
-          event.preventDefault();
-          event.stopPropagation();
-          setOpen(false);
         }}
       >
         <MenuRadioGroup
@@ -496,7 +618,11 @@ function OptionMenuRow(props: {
                     {choice.label}
                   </span>
                   {choice.description ? (
-                    <span dir="auto" className="line-clamp-2 text-muted-foreground text-xs">
+                    <span
+                      dir="auto"
+                      className="line-clamp-2 text-muted-foreground text-xs"
+                      data-slot="picker-row-description"
+                    >
                       {choice.description}
                     </span>
                   ) : null}
@@ -516,101 +642,137 @@ function OptionMenuRow(props: {
   );
 }
 
-/** A two-state option toggles in place; a menu would add a click for nothing. */
-function OptionSwitchRow(props: {
-  descriptor: BooleanDescriptor;
-  traits: TraitsSelection;
-  tabStop: boolean;
-}) {
-  const gt = useGT();
+/** A two-state option besides reasoning toggles in place, lit while on. */
+function OptionToggleChip(props: { descriptor: BooleanDescriptor; traits: TraitsSelection }) {
   const { descriptor, traits } = props;
-  const checked = descriptor.currentValue === true;
+  const on = descriptor.currentValue === true;
   return (
-    <label className={cn(OPTION_ROW, "has-focus-visible:bg-foreground/[0.09]")}>
-      <OptionRowText
-        label={descriptor.label}
-        value={checked ? gt({ context: "option state" })`On` : gt({ context: "option state" })`Off`}
-      />
-      <Switch
-        size="sm"
-        checked={checked}
-        onCheckedChange={(next) => traits.changeBoolean(descriptor.id, next)}
-        aria-label={descriptor.label}
-        data-effort-row
-        tabIndex={props.tabStop ? 0 : -1}
-      />
-    </label>
+    <button
+      type="button"
+      aria-pressed={on}
+      data-checked={on || undefined}
+      className={cn(FOOTER_CHIP, OPTION_ON)}
+      onClick={(event) => {
+        popChip(event.currentTarget);
+        traits.changeBoolean(descriptor.id, !on);
+      }}
+    >
+      {descriptor.label}
+    </button>
   );
 }
 
-function NoEffortRow() {
+/** The model's options besides reasoning, speed and Ultracode, one chip each. */
+function OptionChips(props: { traits: TraitsSelectionInput }) {
+  const traits = useTraitsSelection(props.traits);
+  if (traits.modelIsUnavailable) return null;
+  const { others } = columnControls(traits.selectDescriptors, traits.booleanDescriptors);
+  return others.map((control) =>
+    control.kind === "boolean" ? (
+      <OptionToggleChip
+        key={control.descriptor.id}
+        descriptor={control.descriptor}
+        traits={traits}
+      />
+    ) : (
+      <OptionMenuChip key={control.descriptor.id} descriptor={control.descriptor} traits={traits} />
+    ),
+  );
+}
+
+function EffortBand(props: { traits: TraitsSelectionInput }) {
+  const gt = useGT();
+  const traits = useTraitsSelection(props.traits);
+  const { effort } = columnControls(traits.selectDescriptors, traits.booleanDescriptors);
+  if (traits.modelIsUnavailable) {
+    const values = traits.descriptors.flatMap((descriptor) => {
+      const value = traits.currentLabel(descriptor);
+      return value ? [{ id: descriptor.id, label: descriptor.label, value }] : [];
+    });
+    if (values.length === 0) return null;
+    return (
+      <div className="flex flex-col px-1.5 py-1">
+        {values.map((row) => (
+          <div key={row.id} className="flex h-8 items-center gap-2 px-2 text-sm">
+            <span className="min-w-0 flex-1 truncate text-muted-foreground">{row.label}</span>
+            <span className="max-w-[60%] truncate text-muted-foreground/80">{row.value}</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (!effort) return null;
+  if (effort.kind === "boolean") {
+    // A two-state reasoning switch, such as Thinking, is a two-stop track like any other level set.
+    const descriptor = effort.descriptor;
+    return (
+      <div className="px-1.75 py-1">
+        <EffortSlider
+          label={descriptor.label}
+          choices={[
+            { id: "off", label: gt({ context: "reasoning switch state" })`Off` },
+            { id: "on", label: gt({ context: "reasoning switch state" })`On` },
+          ]}
+          value={descriptor.currentValue === true ? "on" : "off"}
+          onPick={(id) => traits.changeBoolean(descriptor.id, id === "on")}
+          locked={false}
+        />
+      </div>
+    );
+  }
+  const descriptor = effort.descriptor;
   return (
-    <div className="flex h-8 items-center px-2 text-muted-foreground text-sm">
-      <T>No effort levels</T>
+    <div className="px-1.75 py-1">
+      <EffortSlider
+        label={descriptor.label}
+        choices={selectableProviderOptionChoices(descriptor)}
+        value={traits.selectValue(descriptor)}
+        fallbackLabel={traits.currentLabel(descriptor)}
+        onPick={(id) => traits.changeSelect(descriptor, id)}
+        // Ultrathink in the prompt locks the levels.
+        locked={descriptor.id === traits.primarySelectDescriptor?.id && traits.ultrathinkInBodyText}
+      />
     </div>
   );
 }
 
-/** The model picker's effort column: the selected model's levels and its other options. */
+/**
+ * The model picker's reasoning track, docked under the list; the model's other options sit in
+ * the footer. Renders nothing for a model without one.
+ */
 export function ComposerEffortColumn(props: { traits: TraitsSelectionInput | null }) {
-  const gt = useGT();
-  const messages = useMessages();
-  const picker = use(DockedPickerContext);
-  const visibility = props.traits
-    ? getTraitsSectionVisibility({ ...props.traits, resolve: messages })
-    : null;
-  const controls =
-    props.traits && visibility
-      ? columnControls(visibility.selectDescriptors, visibility.booleanDescriptors)
-      : null;
-  return (
-    <>
-      {/* Matches the search row's box, so one rule runs across the top of the popup. */}
-      <div className="shrink-0 px-3 pt-2.5">
-        <div className="flex h-8.25 -translate-y-px items-center gap-2 border-b border-border/70 pb-1.5 text-sm">
-          <span dir="auto" className="max-w-2/3 shrink-0 truncate text-muted-foreground">
-            {controls?.effort?.descriptor.label ??
-              (controls?.others.length
-                ? gt({ context: "heading for model options" })`Options`
-                : gt({ context: "heading for reasoning effort levels" })`Effort`)}
-          </span>
-          {visibility?.modelIsUnavailable ? null : (
-            <span className="ms-auto min-w-0 truncate text-muted-foreground">
-              {picker.modelLabel}
-            </span>
-          )}
-        </div>
-      </div>
-      {/* pt-2.5 puts the first level on the same line as the first model. */}
-      <div
-        className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-2 pt-2.5 pb-1.5"
-        // Capture, so Up and Down on an option row move rows instead of opening its menu.
-        onKeyDownCapture={moveBetweenRows}
-      >
-        {props.traits ? <EffortLevels traits={props.traits} /> : <NoEffortRow />}
-      </div>
-    </>
-  );
+  return props.traits ? <EffortBand traits={props.traits} /> : null;
 }
 
-const FOOTER_SEGMENT =
-  "flex h-6 cursor-pointer items-center justify-center gap-1 px-2 text-muted-foreground text-xs outline-none first:rounded-l-md last:rounded-r-md hover:text-foreground data-checked:bg-input/72 data-checked:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset forced-colors:data-checked:outline-2 forced-colors:data-checked:outline-solid forced-colors:data-checked:-outline-offset-2 forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-dashed forced-colors:focus-visible:-outline-offset-2 forced-colors:data-checked:focus-visible:outline-4 forced-colors:data-checked:focus-visible:outline-double forced-colors:data-checked:focus-visible:-outline-offset-4";
+/** A modifier that lights up in its own color when on; pressing it again turns it off. */
+// Controls inside the glass card are filled, not glass: the effort track's fill, which a toggle
+// trades for its colour while on and a menu deepens while open.
+const FOOTER_CHIP =
+  "flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-foreground/[0.06] px-2.5 text-muted-foreground text-xs outline-none transition-colors hover:bg-foreground/[0.1] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-popup-open:bg-foreground/[0.1] data-popup-open:text-foreground";
+// The effort tones already carry light and dark variants: gold for speed, purple for Ultracode.
+const SPEED_ON =
+  "data-checked:bg-(--effort-max)/15 data-checked:text-(--effort-max) data-checked:hover:bg-(--effort-max)/20";
+const OPTION_ON = "data-checked:bg-foreground/[0.14] data-checked:text-foreground";
+const ULTRACODE_ON =
+  "data-checked:bg-(--effort-xhigh)/15 data-checked:text-(--effort-xhigh) data-checked:hover:bg-(--effort-xhigh)/20";
 
-function SpeedSegment(props: {
+function SpeedChip(props: {
   checked: boolean;
   label: string;
   speed: "fast" | "ultrafast" | null;
   description?: string | undefined;
-  onPick: () => void;
+  onToggle: () => void;
 }) {
   const { speed } = props;
   const buttonProps = {
     type: "button",
-    role: "radio",
-    "aria-checked": props.checked,
+    "aria-pressed": props.checked,
     "data-checked": props.checked || undefined,
-    className: FOOTER_SEGMENT,
-    onClick: props.onPick,
+    className: cn(FOOTER_CHIP, SPEED_ON),
+    onClick: (event: MouseEvent<HTMLButtonElement>) => {
+      popChip(event.currentTarget);
+      props.onToggle();
+    },
   } as const;
   const content = (
     <>
@@ -626,6 +788,10 @@ function SpeedSegment(props: {
   );
 }
 
+/**
+ * Speed as modifiers over the standard tier: one chip per faster tier, and pressing the lit
+ * chip returns to standard.
+ */
 function SpeedControl(props: { traits: TraitsSelectionInput }) {
   const gt = useGT();
   const traits = useTraitsSelection(props.traits);
@@ -633,40 +799,31 @@ function SpeedControl(props: { traits: TraitsSelectionInput }) {
     traits.selectDescriptors,
     traits.booleanDescriptors,
   );
-  if (traits.modelIsUnavailable || (!speedSelect && !fastToggle)) return null;
+  if (traits.modelIsUnavailable) return null;
+  if (speedSelect) {
+    const [base, ...tiers] = selectableProviderOptionChoices(speedSelect);
+    if (!base) return null;
+    const value = traits.selectValue(speedSelect);
+    return tiers.map((tier) => (
+      <SpeedChip
+        key={tier.id}
+        checked={tier.id === value}
+        speed={serviceTierSpeed(tier)}
+        label={tier.label}
+        description={tier.description}
+        onToggle={() => traits.changeSelect(speedSelect, tier.id === value ? base.id : tier.id)}
+      />
+    ));
+  }
+  if (!fastToggle) return null;
+  const on = fastToggle.currentValue === true;
   return (
-    <div
-      role="radiogroup"
-      aria-label={speedSelect?.label ?? fastToggle?.label}
-      className="flex rounded-lg bg-input/40 p-0.5"
-    >
-      {speedSelect
-        ? selectableProviderOptionChoices(speedSelect).map((option) => (
-            <SpeedSegment
-              key={option.id}
-              checked={option.id === traits.selectValue(speedSelect)}
-              speed={serviceTierSpeed(option)}
-              label={option.label}
-              description={option.description}
-              onPick={() => traits.changeSelect(speedSelect, option.id)}
-            />
-          ))
-        : fastToggle
-          ? ([false, true] as const).map((value) => (
-              <SpeedSegment
-                key={String(value)}
-                checked={(fastToggle.currentValue === true) === value}
-                speed={value ? "fast" : null}
-                label={
-                  value
-                    ? gt({ context: "response speed" })`Fast`
-                    : gt({ context: "response speed" })`Standard`
-                }
-                onPick={() => traits.changeBoolean(fastToggle.id, value)}
-              />
-            ))
-          : null}
-    </div>
+    <SpeedChip
+      checked={on}
+      speed="fast"
+      label={gt({ context: "response speed" })`Fast`}
+      onToggle={() => traits.changeBoolean(fastToggle.id, !on)}
+    />
   );
 }
 
@@ -676,18 +833,19 @@ function UltracodeControl(props: { traits: TraitsSelectionInput }) {
   if (traits.modelIsUnavailable || !ultracodeToggle) return null;
   const on = ultracodeToggle.currentValue === true;
   return (
-    <div className="flex rounded-lg bg-input/40 p-0.5">
-      <button
-        type="button"
-        aria-pressed={on}
-        data-checked={on || undefined}
-        className={FOOTER_SEGMENT}
-        onClick={() => traits.changeBoolean(ultracodeToggle.id, !on)}
-      >
-        <WorkflowIcon aria-hidden="true" className="size-3" />
-        {ultracodeToggle.label}
-      </button>
-    </div>
+    <button
+      type="button"
+      aria-pressed={on}
+      data-checked={on || undefined}
+      className={cn(FOOTER_CHIP, ULTRACODE_ON)}
+      onClick={(event) => {
+        popChip(event.currentTarget);
+        traits.changeBoolean(ultracodeToggle.id, !on);
+      }}
+    >
+      <WorkflowIcon aria-hidden="true" className="size-3" />
+      {ultracodeToggle.label}
+    </button>
   );
 }
 
@@ -718,7 +876,7 @@ function PermissionsMenu(props: {
             type="button"
             data-composer-permissions-trigger
             aria-label={gt`Permissions: ${{ mode: current.label }}`}
-            className="ms-auto flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-muted-foreground text-xs outline-none hover:bg-foreground/[0.09] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-popup-open:bg-foreground/[0.09] data-popup-open:text-foreground"
+            className={cn("ms-auto", FOOTER_CHIP)}
           />
         }
       >
@@ -767,9 +925,11 @@ export function ComposerPickerFooter(props: {
   onRuntimeModeChange: (mode: RuntimeMode) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 border-t border-border/70 bg-muted/40 px-3 py-2">
+    // 7px inside the popover's 4px padding: its 28px capsules sit 11px in, concentric with the card's corners.
+    <div className="flex flex-wrap items-center gap-1 px-1.75 pt-0.5 pb-1.75">
       {props.traits ? <SpeedControl traits={props.traits} /> : null}
       {props.traits ? <UltracodeControl traits={props.traits} /> : null}
+      {props.traits ? <OptionChips traits={props.traits} /> : null}
       <PermissionsMenu
         runtimeMode={props.runtimeMode}
         options={props.runtimeModeOptions}

@@ -504,10 +504,16 @@ function SnoozeMenuButton(props: {
   const { open, onOpenChange, onSnooze, timestampFormat, environmentId, onDismissWoke } = props;
   const gt = useGT();
   const messages = useMessages();
-  const presets = open
-    ? // oxlint-disable-next-line react/purity -- Presets are resolved only while the menu is open, so each opening reads a fresh time.
-      resolveSnoozePresets(new Date(), timestampFormat, environmentId, messages)
-    : [];
+  // Each opening reads a fresh time; a closing menu keeps its rows while it shrinks away.
+  const [presetsOpen, setPresetsOpen] = useState(false);
+  const [presets, setPresets] = useState<ReturnType<typeof resolveSnoozePresets>>([]);
+  if (open !== presetsOpen) {
+    setPresetsOpen(open);
+    if (open) {
+      // oxlint-disable-next-line react/purity -- Resolved in the render-phase adjustment that runs as the menu opens.
+      setPresets(resolveSnoozePresets(new Date(), timestampFormat, environmentId, messages));
+    }
+  }
   return (
     <Menu open={open} onOpenChange={onOpenChange}>
       <SharedTooltipTrigger
@@ -537,7 +543,7 @@ function SnoozeMenuButton(props: {
           <ClockIcon className="size-3" />
         )}
       </SharedTooltipTrigger>
-      <MenuPopup side="bottom" align="end">
+      <MenuPopup side="bottom" align="end" grow>
         {onDismissWoke ? (
           <>
             <MenuItem
@@ -881,6 +887,8 @@ type SidebarThreadRowProps = {
   // "folder-multiline" adds the card's top and bottom line items under it.
   // "outline" is a row under a thread group.
   variant: "card" | "slim" | "folder" | "folder-multiline" | "outline";
+  /** Virtual Folders tree rows are already indented by the tree branch and show a compact status dot. */
+  inVirtualFolder?: boolean | undefined;
   /** Outline rows: the last row ends the group's connector line. */
   lastInGroup?: boolean | undefined;
   /** The heading of this row's group is being dragged, and the row moves with it. */
@@ -1402,7 +1410,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     <span
       ref={isRegeneratingTitle ? observeVisibleAnimation : undefined}
       className={cn(
-        "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
+        "min-w-0 text-start transition-opacity motion-reduce:transition-none",
+        props.inVirtualFolder ? "text-[13px]" : "text-sm",
         sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
         shouldRecede ? "font-normal" : "font-medium",
         isRegeneratingTitle
@@ -1884,6 +1893,27 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     const outline = variant === "outline";
     const multiline = variant === "folder-multiline" || outline;
     const inFolder = variant === "folder" || multiline;
+    const compactVirtualFolder = props.inVirtualFolder === true && inFolder && !outline;
+    const virtualFolderDotClass = compactVirtualFolder
+      ? status === "approval" ||
+        status === "input" ||
+        status === "request" ||
+        status === "limited" ||
+        status === "action" ||
+        (status !== "working" &&
+          status !== "preparing" &&
+          status !== "waiting" &&
+          thread.interactionMode === "plan" &&
+          thread.hasActionableProposedPlan)
+        ? "bg-warning"
+        : status === "failed"
+          ? "bg-error"
+          : status === "working" || status === "preparing" || status === "waiting"
+            ? "bg-info animate-pulse"
+            : (status === "ready" && isUnread) || isWoke
+              ? "bg-success"
+              : "bg-sidebar-muted-foreground/30"
+      : null;
     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
     // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
     // sizes the content box, so the surface's hint leaves out its own block padding.
@@ -1957,6 +1987,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               data-sidebar-parent={props.navigationParent}
               aria-label={accessibility.label}
               aria-current={accessibility.current}
+              data-glide-chosen={props.isActive || undefined}
+              data-drop-target={isFileDragOver || undefined}
               data-testid={
                 outline
                   ? "sidebar-row-outline"
@@ -1970,9 +2002,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 outline && skipOffscreenClassName,
                 multiline
                   ? "flex flex-col justify-center px-2.5 py-1.5"
-                  : "flex h-9 items-center gap-2.5 px-2.5",
+                  : compactVirtualFolder
+                    ? "flex h-8 items-center gap-2 px-2"
+                    : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
-                outline ? "ps-3" : inFolder && "ps-9",
+                outline ? "ps-3" : inFolder && !compactVirtualFolder && "ps-9",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -2004,6 +2038,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               </span>
             )}
             {outline && shows("projectIcon") ? projectFavicon : null}
+            {virtualFolderDotClass ? (
+              <span
+                aria-hidden
+                data-testid="sidebar-virtual-folder-status-dot"
+                className={cn("size-1.5 shrink-0 rounded-full", virtualFolderDotClass)}
+              />
+            ) : null}
             {draftIndicator}
             {title}
             {outline ? (
@@ -2198,6 +2239,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             data-sidebar-parent={props.navigationParent}
             aria-label={accessibility.label}
             aria-current={accessibility.current}
+            data-glide-chosen={props.isActive || undefined}
+            data-drop-target={isFileDragOver || undefined}
             data-testid="sidebar-row-card"
             aria-busy={isRegeneratingTitle || undefined}
             className={rowSurfaceClassName}

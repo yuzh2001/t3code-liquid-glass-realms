@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from "react";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { GlassCard } from "../liquid-glass/glass-card";
 import { ScrollArea } from "../ui/scroll-area";
 import { cn } from "../../lib/utils";
 import { Popover, PopoverPopup, PopoverCreateHandle } from "../ui/popover";
@@ -20,6 +21,7 @@ import {
 import { observeResize } from "../../lib/observeResize";
 import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { useOwnerWindow } from "../../lib/ownerWindow";
+import { PANEL_SLIDE_CLOSE_MS } from "../../panelSlideMotion";
 
 // Environment and workspace stay visible at compact density so they remain reachable by scrolling
 // without pushing previously compact cards into essential density.
@@ -54,6 +56,7 @@ export function ThreadDetailsCard({
   anchor,
   handle,
   contentKey,
+  deferInline = false,
   onContextMenu,
   children,
 }: {
@@ -62,11 +65,16 @@ export function ThreadDetailsCard({
   handle: ReturnType<typeof PopoverCreateHandle>;
   /** Changes when the set of rendered items changes, so cached heights are measured again. */
   contentKey: string;
+  /** Defers mounting the inline card while a closing translucent right panel still covers its gutter. */
+  deferInline?: boolean | undefined;
   onContextMenu?: MouseEventHandler<HTMLDivElement>;
   children: (density: "full" | "compact" | "essential") => ReactNode;
 }) {
   const gt = useGT();
-  const ownerDocument = useOwnerWindow().document;
+  const ownerWindow = useOwnerWindow();
+  const ownerDocument = ownerWindow.document;
+  const { environmentId, threadId } = threadRef;
+  const threadKey = `${environmentId}:${threadId}`;
   const detailsArea = workspaceAreaProps("details", 3, gt`Thread details`);
   const canvas = useChatCanvas();
   const preferredPlacement = canvas?.preferredDetailsCard ?? null;
@@ -79,7 +87,7 @@ export function ThreadDetailsCard({
   const popoverOpen = useRightPanelStore((state) =>
     selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, threadRef, "popover"),
   );
-  const measurementKey = `${threadRef.environmentId}:${threadRef.threadId}:${preferredPlacement?.width ?? "popup"}:${contentKey}`;
+  const measurementKey = `${threadKey}:${preferredPlacement?.width ?? "popup"}:${contentKey}`;
   const [measurements, setMeasurements] = useState({
     key: measurementKey,
     heights: { full: 0, compact: 0 },
@@ -90,6 +98,44 @@ export function ThreadDetailsCard({
   const density = resolveThreadDetailsCardDensity(height, contentHeights);
   const measureDetailsCard = canvas?.measureDetailsCard;
   const cardWidth = preferredPlacement?.width;
+  const [contentElement, setContentElement] = useState<HTMLDivElement | null>(null);
+  // The inline card is plain conditional rendering, so it stays mounted until its exit
+  // transition ends; the popover popup is kept mounted by base-ui for the same reason.
+  const [inlineState, setInlineState] = useState<{
+    threadKey: string;
+    wasOpen: boolean;
+    mountedThreadKey: string | null;
+    entry: "animate" | "instant";
+  }>({
+    threadKey,
+    wasOpen: inlineOpen,
+    mountedThreadKey: inlineOpen ? threadKey : null,
+    entry: "animate",
+  });
+  const [inlineElement, setInlineElement] = useState<HTMLElement | null>(null);
+  const transferToInline = mode === "inline" && popoverOpen;
+  // "instant" only holds while the card renders this frame; once `deferInline` or a lost
+  // placement takes it out of the tree, its next mount is a real appearance.
+  const inlineCanRender = placement !== null && !deferInline;
+  if (inlineState.threadKey !== threadKey) {
+    setInlineState({
+      threadKey,
+      wasOpen: inlineOpen,
+      mountedThreadKey: inlineOpen ? threadKey : null,
+      entry: (inlineOpen || transferToInline) && inlineCanRender ? "instant" : "animate",
+    });
+  } else if (inlineState.wasOpen !== inlineOpen) {
+    setInlineState({
+      ...inlineState,
+      wasOpen: inlineOpen,
+      mountedThreadKey: inlineOpen ? threadKey : inlineState.mountedThreadKey,
+      entry: inlineOpen ? inlineState.entry : "animate",
+    });
+  } else if (transferToInline && inlineCanRender && inlineState.entry !== "instant") {
+    setInlineState({ ...inlineState, entry: "instant" });
+  } else if (!inlineCanRender && inlineState.entry === "instant") {
+    setInlineState({ ...inlineState, entry: "animate" });
+  }
   // The mode derives from canvas measurements, the preview frame and the
   // inline flag, which live in three stores, so no single write site sees the
   // card leave popover mode. A flag left set would reopen the popover unasked
@@ -102,8 +148,33 @@ export function ThreadDetailsCard({
     panels.setThreadPanelOpen(threadRef, "popover", false);
     panels.setThreadPanelOpen(threadRef, "inline", true);
   }, [mode, popoverOpen, threadRef]);
-  const [contentElement, setContentElement] = useState<HTMLDivElement | null>(null);
-  const { environmentId, threadId } = threadRef;
+  // Keeps the mounted inline card's exit transition and its fallback timer in step with the
+  // closed state, so the card leaves the tree once the slide has finished.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the DOM listener and fallback timer that unmount the card after its exit slide
+  useLayoutEffect(() => {
+    if (inlineOpen || !inlineElement || inlineState.mountedThreadKey !== threadKey) return;
+    const unmount = () =>
+      setInlineState((current) =>
+        current.threadKey === threadKey && current.mountedThreadKey === threadKey
+          ? { ...current, mountedThreadKey: null }
+          : current,
+      );
+    // Reduced motion removes the transition, so no transitionend arrives.
+    if (ownerWindow.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      unmount();
+      return;
+    }
+    const onTransitionEnd = (event: TransitionEvent) => {
+      // The top transition can end first; only the slide decides when the card is gone.
+      if (event.target === inlineElement && event.propertyName === "translate") unmount();
+    };
+    inlineElement.addEventListener("transitionend", onTransitionEnd);
+    const timer = ownerWindow.setTimeout(unmount, PANEL_SLIDE_CLOSE_MS + 60);
+    return () => {
+      inlineElement.removeEventListener("transitionend", onTransitionEnd);
+      ownerWindow.clearTimeout(timer);
+    };
+  }, [inlineOpen, inlineElement, inlineState.mountedThreadKey, ownerWindow, threadKey]);
   // Re-measures when the density or measurement key changes, so each density's
   // height is measured once it renders.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the card's DOM height via ResizeObserver and reports it to the canvas
@@ -152,9 +223,16 @@ export function ThreadDetailsCard({
     threadId,
   ]);
   const card = (
-    <div
+    <GlassCard
+      // `live` only as a popover, over the chat that may stream beneath it; docked, only the
+      // background lies behind the card, so its glass is read once and kept.
+      live={mode === "popover"}
+      // Docked, it sits in the gutter the chat keeps clear of it: nothing scrolls behind it.
+      still={mode === "inline"}
       className={cn(
-        "dropdown-glass isolate contain-paint grid max-h-full grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl",
+        // About concentric with the capsule rows: their 16px radius plus the 9px they sit in from the
+        // edge. `composer` is the 24px token.
+        "grid max-h-full grid-rows-[minmax(0,1fr)] rounded-composer text-foreground",
         mode === "popover" &&
           "max-h-[min(calc(100dvh-6.5rem),calc(var(--available-height,100dvh)-1rem))]",
       )}
@@ -162,10 +240,13 @@ export function ThreadDetailsCard({
       onContextMenu={onContextMenu}
       data-thread-details-card
     >
-      <ScrollArea scrollFade className="min-h-0">
-        <div ref={setContentElement}>{children(density)}</div>
-      </ScrollArea>
-    </div>
+      {/* The content is clipped here, not on the card: the glass and its shadow reach past it. */}
+      <div className="grid min-h-0 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-[inherit] contain-paint">
+        <ScrollArea scrollFade className="min-h-0">
+          <div ref={setContentElement}>{children(density)}</div>
+        </ScrollArea>
+      </div>
+    </GlassCard>
   );
   return (
     <Popover
@@ -196,14 +277,21 @@ export function ThreadDetailsCard({
         useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", open);
       }}
     >
-      {placement && inlineOpen ? (
+      {placement && inlineState.mountedThreadKey === threadKey && !deferInline ? (
         <aside
+          ref={setInlineElement}
           {...detailsArea}
           data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
-          // Skip the return transition to avoid overlapping the rising preview.
+          // `starting:` covers the mount frame, the closed classes cover the exit while it stays mounted.
           className={cn(
-            "absolute z-20",
-            topInset > 0 && "transition-[top] duration-150 ease-out motion-reduce:transition-none",
+            "absolute z-20 transition-[translate,opacity] duration-(--panel-slide-open-duration) ease-(--panel-slide-open-ease) motion-reduce:transition-none",
+            inlineOpen &&
+              inlineState.entry === "animate" &&
+              "starting:translate-x-12 starting:opacity-0",
+            // Skip the return transition to avoid overlapping the rising preview.
+            topInset > 0 && "transition-[translate,opacity,top]",
+            !inlineOpen &&
+              "pointer-events-none translate-x-12 opacity-0 duration-(--panel-slide-close-duration) ease-(--panel-slide-close-ease)",
           )}
           style={{
             right: placement.right,
@@ -235,7 +323,7 @@ export function ThreadDetailsCard({
         collisionAvoidance={{ side: "shift", align: "shift", fallbackAxisSide: "none" }}
         side="bottom"
         sideOffset={topInset}
-        variant="panel"
+        variant="panel-slide"
         padding="none"
       >
         {mode === "popover" ? (

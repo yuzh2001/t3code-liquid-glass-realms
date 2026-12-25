@@ -12,7 +12,11 @@ import "~/index.css";
 import { act, render } from "../../../test/render";
 import { OwnerWindowContext } from "../../lib/ownerWindow";
 import { PortalContainerContext } from "../ui/portal-container";
-import { ComposerEffortColumn, describeComposerEffort } from "./ComposerModelEffort";
+import {
+  ComposerEffortColumn,
+  ComposerPickerFooter,
+  describeComposerEffort,
+} from "./ComposerModelEffort";
 import type { TraitsSelectionInput } from "./TraitsPicker";
 
 // Shaped like Devin over ACP: its session mode comes first, and its reasoning id is its own.
@@ -84,6 +88,12 @@ function Column() {
       <div data-model-picker-effort>
         <ComposerEffortColumn traits={traits} />
       </div>
+      <ComposerPickerFooter
+        traits={traits}
+        runtimeMode="full-access"
+        runtimeModeOptions={[]}
+        onRuntimeModeChange={() => {}}
+      />
       <p role="status">{describeComposerEffort(traits, "bars", "sm").suffix}</p>
     </>
   );
@@ -96,26 +106,29 @@ it("draws an agent's reasoning as bars and keeps its mode out of the levels", as
   await expect.element(status).toHaveTextContent("");
 
   const levels = screen.getByRole("radiogroup", { name: "Thinking" });
-  await expect.element(levels.getByRole("radio")).toHaveLength(3);
-  await expect.element(screen.getByRole("radio", { name: "Plan" })).not.toBeInTheDocument();
-
-  // Up and Down walk from the levels through the option rows without opening their menus.
-  await userEvent.tab();
-  await expect.element(screen.getByRole("radio", { name: "Medium" })).toHaveFocus();
-  await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
-  const speed = screen.getByRole("button", { name: "Speed: Standard" });
-  await expect.element(speed).toHaveFocus();
-  await expect.element(page.getByRole("menuitemradio")).not.toBeInTheDocument();
-  await userEvent.keyboard("{ArrowRight}");
-  await expect.element(page.getByRole("menuitemradio", { name: "Standard" })).toHaveFocus();
-  await userEvent.keyboard("{ArrowLeft}");
-  await expect.element(page.getByRole("menuitemradio")).not.toBeInTheDocument();
-  await expect.element(speed).toHaveFocus();
-
-  await userEvent.click(screen.getByText("Auto-approve tools"));
+  expect(levels.getByRole("radio").elements()).toHaveLength(3);
+  const medium = levels.getByRole("radio", { name: "Medium" });
+  await expect.element(medium).toBeChecked();
   await expect
-    .element(screen.getByRole("switch", { name: "Auto-approve tools" }))
-    .toHaveAttribute("aria-checked", "true");
+    .element(screen.getByRole("radiogroup", { name: "Session Mode" }))
+    .not.toBeInTheDocument();
+
+  // Left and Right step through the levels; the other options are chips in the footer.
+  await userEvent.tab();
+  await expect.element(medium).toHaveFocus();
+  await userEvent.keyboard("{ArrowRight}");
+  const high = levels.getByRole("radio", { name: "High" });
+  await expect.element(high).toBeChecked();
+  await expect.element(high).toHaveFocus();
+
+  // A select besides reasoning opens its choices from a chip; a boolean toggles as one.
+  await userEvent.click(screen.getByRole("button", { name: "Speed: Standard" }));
+  await userEvent.click(page.getByRole("menuitemradio", { name: "Fast" }));
+  await expect.element(screen.getByRole("button", { name: "Speed: Fast" })).toBeInTheDocument();
+
+  const autoApprove = screen.getByRole("button", { name: "Auto-approve tools" });
+  await userEvent.click(autoApprove);
+  await expect.element(autoApprove).toHaveAttribute("aria-pressed", "true");
 
   await userEvent.click(screen.getByRole("button", { name: "Session Mode: Bypass Permissions" }));
   await userEvent.click(page.getByRole("menuitemradio", { name: "Plan" }));
@@ -156,12 +169,9 @@ it("moves between effort and option rows with arrow keys in a thread pop-out", a
       );
     });
 
-  await press("ArrowDown");
-  expect(popoutWindow.document.activeElement?.textContent).toContain("High");
+  await press("ArrowRight");
+  expect(popoutWindow.document.activeElement?.getAttribute("aria-label")).toBe("High");
 
-  await press("ArrowDown");
-  expect(popoutWindow.document.activeElement?.textContent).toContain("Session Mode");
-
-  await press("ArrowUp");
-  expect(popoutWindow.document.activeElement?.textContent).toContain("High");
+  await press("ArrowLeft");
+  expect(popoutWindow.document.activeElement?.getAttribute("aria-label")).toBe("Medium");
 });

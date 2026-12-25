@@ -170,6 +170,7 @@ import {
 import { buildDraftThreadRouteParams, buildThreadRouteParams } from "../../threadRoutes";
 import { ComposerStashBadge } from "./ComposerStashBadge";
 import { ComposerStashMenu } from "./ComposerStashMenu";
+import { nudgeEffortMark } from "./ComposerModelEffort";
 import { useComposerTriggerState } from "./useComposerTriggerState";
 import { useComposerMenuItems } from "./useComposerMenuItems";
 import { useComposerMultilinePrompt } from "./useComposerMultilinePrompt";
@@ -180,7 +181,7 @@ import {
 } from "./composerContextUndo";
 import { ComposerBanner } from "./ComposerBanner";
 import { ReadAloudBar } from "./ReadAloudBar";
-import { composerMainSurfaceClassName } from "./ComposerSurface";
+import { ComposerSurface } from "./ComposerSurface";
 import { CollapsedComposerPromptPreview } from "./CollapsedComposerPromptPreview";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./ComposerBannerStack";
 import {
@@ -215,7 +216,7 @@ import {
 } from "../../speech/useEnvironmentSpeechInput";
 import {
   ComposerDictationLevelPill,
-  ComposerSpeechControls,
+  ComposerSpeechDroplet,
   ComposerSpeechNotice,
 } from "./ComposerSpeechButton";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
@@ -2421,6 +2422,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     selectedProviderStatus.models.some(
       (model) => model.slug === selectedModel && model.supportsAudioInput === true,
     );
+  const [dictationLanded, setDictationLanded] = useState(0);
   const speechInput = useEnvironmentSpeechInput({
     acceptsAudio,
     attachAudio: async (wav, addition) => {
@@ -2465,11 +2467,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     },
     commitDraft: (text, selection) => {
       const snapshot = readComposerSnapshot();
-      applyPromptReplacement(0, snapshot.value.length, text, {
+      const applied = applyPromptReplacement(0, snapshot.value.length, text, {
         expectedText: snapshot.value,
         selectionAfterReplace: selection,
         focusEditorAfterReplace: false,
       });
+      if (applied) setDictationLanded((count) => count + 1);
     },
   });
   const { blocksSubmission: voiceInputActive, submitAfterDictation } = speechInput;
@@ -2552,8 +2555,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     modelPickerOpen: isComposerModelPickerOpen,
     ...(backgroundThread ? { targetRef: composerFormRef } : {}),
   });
-  const dictationLevelFloats =
-    speechInput.state.phase === "recording" || speechInput.state.phase === "transcribing";
+  // The footer's droplet shows the level itself, so the draft stays as it is.
+  const dictationOwnerKey = questionAttachmentTarget ?? composerDraftTargetKey;
+  const dictationLevelFloats = false;
   // The stack holds this form and the cards a parent renders above it, so the meter clears them all.
   const [dictationPillHost, setDictationPillHost] = useState<HTMLElement | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- finds the composer stack a parent renders, in the DOM
@@ -2591,33 +2595,43 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const speechControls =
     showMic || speechInput.state.phase === "error" ? (
       <>
-        <ComposerSpeechNotice
-          state={speechInput.state}
-          download={speechDownload}
-          disabled={
-            dictationDisabled ||
-            (!speechInput.available && speechInput.state.errorAction !== "settings")
-          }
-          onStart={() => void speechInput.start()}
-          onCancel={() => speechInput.cancel()}
-          onCancelDownload={() => void speechInput.setup.cancelDownload()}
-          onSkipPostProcessing={() => speechInput.skipPostProcessing()}
-        />
-        {showMic ? (
-          <ComposerSpeechControls
-            floatingStatus
-            download={speechDownload}
+        {/* The droplet reports everything but a first-use download, which floats above it. */}
+        {speechDownload ? (
+          <ComposerSpeechNotice
             state={speechInput.state}
-            shortcutLabel={dictationShortcutLabel}
-            rawAudio={speechInput.rawAudio}
-            disabled={dictationDisabled || speechInput.busyElsewhere}
+            download={speechDownload}
+            disabled={
+              dictationDisabled ||
+              (!speechInput.available && speechInput.state.errorAction !== "settings")
+            }
             onStart={() => void speechInput.start()}
-            onPrewarm={speechInput.prewarm}
-            onStop={() => void speechInput.stop()}
             onCancel={() => speechInput.cancel()}
+            onCancelDownload={() => void speechInput.setup.cancelDownload()}
             onSkipPostProcessing={() => speechInput.skipPostProcessing()}
           />
         ) : null}
+        <ComposerSpeechDroplet
+          state={speechInput.state}
+          rawAudio={speechInput.rawAudio}
+          progress={null}
+          landed={dictationLanded}
+          shortcutLabel={dictationShortcutLabel}
+          finishShortcutLabel={dictationShortcutLabel}
+          cancelShortcutLabel="Esc"
+          ownerKey={dictationOwnerKey}
+          recordingStartedAt={speechInput.recordingStartedAt}
+          disabled={
+            speechInput.state.phase === "error"
+              ? dictationDisabled ||
+                (!speechInput.available && speechInput.state.errorAction !== "settings")
+              : dictationDisabled || speechInput.busyElsewhere || speechDownload !== null
+          }
+          onStart={() => void speechInput.start()}
+          onPrewarm={speechInput.prewarm}
+          onStop={() => void speechInput.stop()}
+          onCancel={() => speechInput.cancel()}
+          onSkipPostProcessing={() => speechInput.skipPostProcessing()}
+        />
       </>
     ) : null;
 
@@ -4741,6 +4755,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             expandedCursorAfterReplace: change.cursor,
           });
         }
+        nudgeEffortMark(composerFormRef.current?.closest('[data-slot="composer-shell"]'));
       },
       toggleModelPicker: () => {
         if (isComposerModelPickerOpen) {
@@ -5162,9 +5177,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         />
       ) : null}
       <div className="relative">
-        <div
+        <ComposerSurface.MainSurface
           data-chat-composer-main-surface="true"
-          className={composerMainSurfaceClassName(composerProviderState.composerFrameClassName)}
+          className={composerProviderState.composerFrameClassName}
           ref={composerMainSurfaceRef}
           data-inline-resting-controls="true"
         >
@@ -5173,7 +5188,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             data-chat-composer-surface="true"
             data-chat-composer-mobile-collapsed={isComposerCollapsedMobile ? "true" : "false"}
             className={cn(
-              "rounded-2xl transition-[background-color] duration-200",
+              "rounded-composer-inner transition-[background-color] duration-200",
               "in-data-[thread-context-over]:bg-accent/45 in-data-[thread-context-over]:ring-1 in-data-[thread-context-over]:ring-inset in-data-[thread-context-over]:ring-primary/70",
               isDragOverComposer ? "bg-accent/45 ring-1 ring-inset ring-primary/70" : null,
               projectSelectionRequired ? "opacity-75" : null,
@@ -5615,7 +5630,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               </div>
             ) : null}
           </div>
-        </div>
+        </ComposerSurface.MainSurface>
       </div>
     </form>
   );

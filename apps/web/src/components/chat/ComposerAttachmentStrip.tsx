@@ -47,6 +47,7 @@ import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { AttachmentFilePreview } from "../files/AttachmentFilePreview";
 import { InlineAudioPreview } from "../files/InlineAudioPreview";
 import { AttachmentImage } from "../media/AttachmentImage";
+import { GlassButton } from "../liquid-glass/glass-button";
 import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -853,6 +854,8 @@ export function ComposerAttachInput({
   );
 }
 
+const ATTACH_BUTTON_CLASS = "size-8! px-0! [&_svg]:size-4!";
+
 export function ComposerAttachButton({
   onOpenPicker,
   onPickFolder,
@@ -871,10 +874,9 @@ export function ComposerAttachButton({
     return (
       <SharedTooltipTrigger
         render={
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
+          <GlassButton
+            size="sm"
+            className={ATTACH_BUTTON_CLASS}
             onPointerDown={(event) => event.preventDefault()}
             onClick={onOpenPicker}
             aria-label={gt`Attach files`}
@@ -901,7 +903,13 @@ export function ComposerAttachButton({
       <SharedTooltipTrigger
         render={
           <MenuTrigger
-            render={<Button type="button" variant="ghost" size="icon-sm" aria-label={label} />}
+            render={
+              <GlassButton
+                size="sm"
+                className={ATTACH_BUTTON_CLASS}
+                aria-label={label}
+              />
+            }
           />
         }
         label={label}

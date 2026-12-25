@@ -1,7 +1,6 @@
 import { useGT } from "gt-react";
-import { SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { SearchIcon, SquarePenIcon } from "lucide-react";
 import {
-  type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
@@ -10,8 +9,12 @@ import {
 import { useStore } from "zustand";
 
 import { cn } from "~/lib/utils";
-import { Button } from "../ui/button";
-import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
+import {
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  type GlassButtonGroupItemProps,
+} from "../liquid-glass/glass-button-group";
+import { GlassInput } from "../liquid-glass/glass-input";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { textDirection } from "~/textDirection";
 import {
@@ -64,36 +67,19 @@ export function SidebarThreadHeader({
 
   return (
     <div className="isolate flex items-center gap-1">
-      <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
-        <SearchIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" />
-        <SidebarSearchInput
-          inputRef={searchInputRef}
-          query={searchQuery}
-          onQueryChange={onSearchQueryChange}
-          onFocus={onSearchFocus}
-          onKeyDown={onSearchKeyDown}
-          isSearching={isSearching}
-          resultKeys={searchResultKeys}
-          highlight={searchHighlight}
-        />
-        {isSearching ? (
-          <Button
-            type="button"
-            size="icon-micro"
-            variant="ghost-muted"
-            className="shrink-0"
-            aria-label={gt`Clear thread search`}
-            onClick={() => {
-              onClearSearch();
-              searchInputRef.current?.focus();
-            }}
-          >
-            <XIcon className="size-3" />
-          </Button>
-        ) : null}
-      </div>
-      <div className="flex shrink-0 items-center">
-        {hasProjects ? projectScope : null}
+      <SidebarSearchInput
+        inputRef={searchInputRef}
+        query={searchQuery}
+        onQueryChange={onSearchQueryChange}
+        onFocus={onSearchFocus}
+        onKeyDown={onSearchKeyDown}
+        isSearching={isSearching}
+        resultKeys={searchResultKeys}
+        highlight={searchHighlight}
+        onClearSearch={onClearSearch}
+      />
+      {hasProjects ? projectScope : null}
+      <GlassButtonGroup size="sm" material="clear">
         <SidebarHeaderIconButton
           label={gt`New thread`}
           tooltip={
@@ -115,7 +101,7 @@ export function SidebarThreadHeader({
         >
           <SquarePenIcon />
         </SidebarHeaderIconButton>
-      </div>
+      </GlassButtonGroup>
     </div>
   );
 }
@@ -133,6 +119,7 @@ function SidebarSearchInput({
   isSearching: boolean;
   resultKeys: ReadonlyArray<string>;
   highlight: SearchHighlight;
+  onClearSearch: () => void;
 }) {
   const gt = useGT();
   const activeIndex = useStore(props.highlight, ({ key }) =>
@@ -140,13 +127,21 @@ function SidebarSearchInput({
   );
   const resultsVisible = props.resultKeys.length > 0;
   return (
-    <SidebarInput
+    <GlassInput
       ref={inputRef}
-      nativeInput
+      size="sm"
+      className="w-0 flex-1"
+      // The browser's own clear button would sit beside the glass droplet.
+      inputClassName="[&::-webkit-search-cancel-button]:appearance-none"
+      start={<SearchIcon />}
+      clearLabel={gt`Clear thread search`}
       type="search"
       dir={textDirection(props.query) ?? "auto"}
       value={props.query}
-      onChange={(event) => props.onQueryChange(event.currentTarget.value)}
+      onValueChange={(value, details) => {
+        if (details.reason === "clear-press") props.onClearSearch();
+        else props.onQueryChange(value);
+      }}
       onFocus={props.onFocus}
       onKeyDown={props.onKeyDown}
       placeholder={gt({ context: "search field placeholder" })`Search`}
@@ -158,7 +153,6 @@ function SidebarSearchInput({
       aria-activedescendant={
         resultsVisible && activeIndex >= 0 ? searchResultElementId(activeIndex) : undefined
       }
-      className="min-w-0 flex-1"
     />
   );
 }
@@ -175,18 +169,17 @@ export function SidebarHeaderIconButton({
   className?: string | undefined;
   children?: ReactNode;
 } & Omit<
-  ComponentProps<typeof SidebarMenuButton>,
-  "children" | "className" | "tooltip" | "isActive" | "aria-label"
+  GlassButtonGroupItemProps,
+  "children" | "className" | "aria-label" | "asChild" | "reveal"
 >) {
   return (
     <SharedTooltipTrigger
       render={
-        <SidebarMenuButton
-          size="icon"
-          type="button"
+        <GlassButtonGroupItem
           aria-label={label}
           {...rest}
-          className={cn("relative size-7 shrink-0 not-pointer-fine:overflow-visible", className)}
+          // No side padding: the kit's items are pills, these are circles.
+          className={cn("relative px-0! not-pointer-fine:overflow-visible", className)}
         />
       }
       label={tooltip}

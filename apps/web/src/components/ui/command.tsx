@@ -1,6 +1,8 @@
+import { Autocomplete as AutocompletePrimitive } from "@base-ui/react/autocomplete";
 import { Dialog as CommandDialogPrimitive } from "@base-ui/react/dialog";
+import { useGT } from "gt-react";
 import { SearchIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { createContext, use, useEffect, useLayoutEffect, useRef } from "react";
 import type * as React from "react";
 import { cn } from "~/lib/utils";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
@@ -16,17 +18,21 @@ import {
   AutocompleteListVirtualized,
 } from "~/components/ui/autocomplete";
 import {
-  DIALOG_BACKDROP_CLASS,
-  DIALOG_POPUP_CLASS,
+  DIALOG_POPUP_BASE_CLASS,
   DIALOG_POPUP_LAYOUT_CLASS,
   DIALOG_SURFACE_CLASS,
 } from "~/components/ui/dialog-styles";
+import { GlassCard } from "~/components/liquid-glass/glass-card";
+import { GlassInput } from "~/components/liquid-glass/glass-input";
 import { Button } from "~/components/ui/button";
 import { closeOpenPopups } from "~/components/ui/open-popups";
 import { Kbd, KbdGroup } from "./kbd";
 import { usePortalContainer } from "./portal-container";
 
 const CommandDialog = CommandDialogPrimitive.Root;
+
+// Inside the palette's glass card the search field is liquid glass too.
+const CommandGlassContext = createContext(false);
 
 function CommandDialogPortal(props: CommandDialogPrimitive.Portal.Props) {
   return <CommandDialogPrimitive.Portal container={usePortalContainer()} {...props} />;
@@ -38,8 +44,10 @@ function CommandDialogTrigger(props: CommandDialogPrimitive.Trigger.Props) {
 
 function CommandDialogBackdrop({ className, ...props }: CommandDialogPrimitive.Backdrop.Props) {
   return (
+    // Clear: the palette is liquid glass and shows the page behind it. The backdrop stays so a
+    // press outside still closes the palette instead of reaching what is under it.
     <CommandDialogPrimitive.Backdrop
-      className={cn(DIALOG_BACKDROP_CLASS, "data-ending-style:pointer-events-none", className)}
+      className={cn("fixed inset-0 z-50 data-ending-style:pointer-events-none", className)}
       data-slot="command-dialog-backdrop"
       {...props}
     />
@@ -135,15 +143,23 @@ function CommandDialogPopup({
           finalFocus={resolveFinalFocus}
           ref={popupRef}
           className={cn(
-            DIALOG_POPUP_CLASS,
+            DIALOG_POPUP_BASE_CLASS,
             COMMAND_POPUP_CLASS,
-            "data-ending-style:pointer-events-none",
+            // The corner looks like a circle round the 40px search field (a fixed 20px half height,
+            // the 1px frame and the 0.25rem padding), so it stays concentric at any interface size.
+            "rounded-[calc((21px+0.25rem)*var(--eq-k))] data-ending-style:pointer-events-none",
             className,
           )}
+          // A liquid glass card in place of the dialog's fill, border and shadow. `live`: what
+          // streams or scrolls behind the open palette shows through it at once.
+          render={<GlassCard live />}
           data-slot="command-dialog-popup"
           {...props}
         >
-          {children}
+          {/* The content is clipped here, not on the popup: the glass and its shadow reach past it. */}
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
+            <CommandGlassContext value>{children}</CommandGlassContext>
+          </div>
         </CommandDialogPrimitive.Popup>
       </CommandDialogViewport>
     </CommandDialogPortal>
@@ -191,27 +207,48 @@ function CommandInput({
   placeholder,
   ...props
 }: React.ComponentProps<typeof AutocompleteInput>) {
+  const gt = useGT();
+  const { startAddon, size: _size, showTrigger: _trigger, showClear, ...rest } = props;
   return (
-    <div className="px-[var(--command-shell-inset)] py-1.5 [&_[data-slot=autocomplete-start-addon]]:ps-[calc(var(--command-shell-inset)+0.0625rem)]">
-      <AutocompleteInput
+    // With the card's 1px frame the 40px field sits 5px in, concentric with the corners. Its
+    // focus ring is drawn inside it, where it doesn't fill those 5px.
+    <div className="px-1 pt-1 pb-1">
+      <AutocompletePrimitive.Input
         autoFocus
-        className={cn(
-          "border-transparent! bg-transparent! shadow-none before:hidden has-focus-visible:ring-0 placeholder:text-placeholder *:data-[slot=autocomplete-input]:pl-9! sm:*:data-[slot=autocomplete-input]:pl-[calc(var(--command-shell-inset)+1.5rem)]!",
-          className,
-        )}
+        className={className}
         placeholder={placeholder}
-        size="lg"
-        startAddon={<SearchIcon className="translate-x-0.5 text-icon-muted" />}
-        {...props}
+        data-slot="autocomplete-input"
+        render={
+          <GlassInput
+            size="md"
+            className="w-full -outline-offset-2!"
+            start={startAddon ?? <SearchIcon />}
+            clearable={showClear ?? false}
+            clearLabel={gt`Clear search`}
+          />
+        }
+        {...rest}
       />
     </div>
   );
 }
 
-function CommandList({ className, ...props }: React.ComponentProps<typeof AutocompleteList>) {
+function CommandList({
+  className,
+  variant = "default",
+  ...props
+}: React.ComponentProps<typeof AutocompleteList> & {
+  /** `menu`: capsule rows 4px inside a menu's card, concentric with its corner, as in a Menu. */
+  variant?: "default" | "menu";
+}) {
   return (
     <AutocompleteList
-      className={cn("not-empty:scroll-py-2 not-empty:p-2", className)}
+      className={cn(
+        variant === "menu"
+          ? "not-empty:scroll-py-1 not-empty:p-1"
+          : "not-empty:scroll-py-2 not-empty:p-2",
+        className,
+      )}
       data-slot="command-list"
       {...props}
     />
@@ -273,12 +310,21 @@ function CommandCollection({ ...props }: React.ComponentProps<typeof Autocomplet
 function CommandItem({
   className,
   active,
+  variant = "default",
   ...props
-}: React.ComponentProps<typeof AutocompleteItem> & { active?: boolean }) {
+}: React.ComponentProps<typeof AutocompleteItem> & {
+  active?: boolean;
+  /** `menu`: a capsule, in a CommandList of the `menu` variant. */
+  variant?: "default" | "menu";
+}) {
+  const glass = use(CommandGlassContext);
   return (
     <AutocompleteItem
       className={cn(
-        "rounded-lg py-1.5 data-selected:bg-(--contrast-command-selected) data-highlighted:bg-(--contrast-command-highlight) data-highlighted:text-foreground [&[data-highlighted][data-selected]]:bg-(--contrast-command-highlight) [&[data-highlighted][data-selected]]:text-foreground",
+        // Rows sit between the search field and the footer, never in the card's corners, so they
+        // needn't be concentric with it: on glass, the plain rows' 8px look in continuous corners.
+        variant === "menu" ? "rounded-full" : glass ? "rounded-[calc(8*var(--eq))]" : "rounded-lg",
+        "py-1.5 data-selected:bg-(--contrast-command-selected) data-highlighted:bg-(--contrast-command-highlight) data-highlighted:text-foreground [&[data-highlighted][data-selected]]:bg-(--contrast-command-highlight) [&[data-highlighted][data-selected]]:text-foreground",
         active &&
           "forced-colors:bg-[Highlight]! forced-colors:text-[HighlightText]! forced-colors:forced-color-adjust-none forced-colors:[&_*]:text-[HighlightText]! forced-colors:[&_[data-slot=kbd]]:bg-transparent!",
         active !== undefined &&
@@ -310,7 +356,7 @@ function CommandFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "relative flex items-center justify-between gap-2 rounded-b-[calc(var(--radius-2xl)-1px)] border-t border-foreground/[0.07] bg-foreground/[0.025] px-[var(--command-content-inset)] py-2.5 font-medium text-sm text-muted-foreground [&_[data-slot=kbd-group]]:font-sans [&_[data-slot=kbd]]:bg-foreground/[0.08] [&_[data-slot=kbd]]:text-foreground [&_[data-slot=kbd]]:ring-0",
+        "relative flex items-center justify-between gap-2 rounded-b-[calc((20px+0.25rem)*var(--eq-k))] border-t border-foreground/[0.07] bg-foreground/[0.025] px-[var(--command-content-inset)] py-2.5 font-medium text-sm text-muted-foreground [&_[data-slot=kbd-group]]:font-sans [&_[data-slot=kbd]]:bg-foreground/[0.08] [&_[data-slot=kbd]]:text-foreground [&_[data-slot=kbd]]:ring-0",
         className,
       )}
       data-slot="command-footer"

@@ -464,7 +464,10 @@ const TraitsMenuContent = memo(function TraitsMenuContentImpl({
                       {option.isDefault ? <DefaultBadge /> : null}
                     </span>
                     {option.description ? (
-                      <span className="max-w-56 text-pretty text-muted-foreground/80 text-xs">
+                      <span
+                        className="max-w-56 text-pretty text-muted-foreground/80 text-xs"
+                        data-slot="picker-row-description"
+                      >
                         {option.description}
                       </span>
                     ) : null}

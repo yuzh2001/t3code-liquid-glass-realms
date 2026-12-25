@@ -22,6 +22,7 @@ import {
   TIMELINE_MINIMAP_MIN_ITEMS,
 } from "./MessagesTimeline.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { GlassCard } from "~/components/liquid-glass/glass-card";
 import { cn } from "~/lib/utils";
 import { observeResize } from "~/lib/observeResize";
 
@@ -372,7 +373,8 @@ export function TimelineMinimap({
               className="absolute left-8 w-80 -translate-y-1/2"
               style={{ top: `${activeTopPercent}%` }}
             >
-              <span className="dropdown-glass block rounded-xl p-3 text-left text-popover-foreground shadow-xl shadow-black/25">
+              {/* A liquid glass card with a tooltip's corner; `live`: it follows the pointer. */}
+              <GlassCard live className="block rounded-2xl p-3 text-left text-popover-foreground">
                 <span
                   dir="auto"
                   className="block max-w-full truncate text-sm font-medium leading-5"
@@ -387,7 +389,7 @@ export function TimelineMinimap({
                     {activeItem.assistantText}
                   </span>
                 ) : null}
-              </span>
+              </GlassCard>
             </span>
           ) : null}
         </div>

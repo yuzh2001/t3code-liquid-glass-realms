@@ -1,5 +1,6 @@
 import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card";
 
+import { GlassCard } from "~/components/liquid-glass/glass-card";
 import { cn } from "~/lib/utils";
 import { usePortalContainer } from "./portal-container";
 
@@ -14,11 +15,14 @@ function PreviewCardPopup({
   align = "start",
   side = "top",
   sideOffset = 6,
+  variant = "default",
   ...props
 }: PreviewCardPrimitive.Popup.Props & {
   align?: PreviewCardPrimitive.Positioner.Props["align"];
   side?: PreviewCardPrimitive.Positioner.Props["side"];
   sideOffset?: PreviewCardPrimitive.Positioner.Props["sideOffset"];
+  /** `card`: a whole surface, with a glass card's corner; otherwise a popover's. */
+  variant?: "default" | "card";
 }) {
   return (
     <PreviewCardPrimitive.Portal container={usePortalContainer()}>
@@ -31,10 +35,15 @@ function PreviewCardPopup({
       >
         <PreviewCardPrimitive.Popup
           className={cn(
-            "origin-(--transform-origin) rounded-lg border bg-popover text-popover-foreground shadow-lg outline-none transition-[scale,opacity] data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0",
+            "relative origin-(--transform-origin) text-popover-foreground outline-none transition-[scale,opacity] data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0",
+            // A popover's corner (--eq), or the one every liquid glass card shares.
+            variant === "card" ? "rounded-glass-card" : "rounded-glass-popup",
             className,
           )}
           data-slot="preview-card-popup"
+          // `live`: the card follows its trigger, which may swell under the pointer, so the glass
+          // reads the page behind it on every frame while it is open.
+          render={<GlassCard live />}
           {...props}
         />
       </PreviewCardPrimitive.Positioner>

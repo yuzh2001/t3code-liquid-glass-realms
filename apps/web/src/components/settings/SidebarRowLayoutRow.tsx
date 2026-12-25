@@ -61,6 +61,7 @@ import {
 import { cn } from "~/lib/utils";
 import { localSidebarRowLayoutSetAt } from "../../hooks/useDefaultTheme";
 import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
+import { GlassTabs } from "../liquid-glass/glass-tabs";
 import { IssueGlyph } from "../issue/issuePresentation";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import {
@@ -732,21 +733,19 @@ function PreviewSidebar(props: { layout: SidebarRowLayout }) {
           <T>Preview</T>
         </span>
         <span className="flex flex-wrap items-center gap-1">
-          {[false, true].map((value) => (
-            <Button
-              key={String(value)}
-              type="button"
-              size="xs"
-              variant={showsEnvironments === value ? "secondary" : "ghost-muted"}
-              aria-pressed={showsEnvironments === value}
-              onClick={() => setSeveral(value)}
-            >
-              {value ? gt`Multiple environments` : gt`One environment`}
-            </Button>
-          ))}
+          <GlassTabs
+            aria-label={gt`Environments in the preview`}
+            size="sm"
+            value={showsEnvironments ? "several" : "one"}
+            onValueChange={(value) => setSeveral(value === "several")}
+            options={[
+              { value: "one", label: gt`One environment` },
+              { value: "several", label: gt`Multiple environments` },
+            ]}
+          />
           <Button
             type="button"
-            size="xs"
+            size="sm"
             variant="ghost-muted"
             onClick={() => setSeed(Math.floor(Math.random() * 2 ** 32))}
           >

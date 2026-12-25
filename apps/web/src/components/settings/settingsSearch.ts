@@ -378,11 +378,41 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("colors borders interface")],
   },
   {
-    // Prefixed because the slider control already owns the `glass-opacity` id.
-    id: "setting-glass-opacity",
-    title: msg("Glass opacity"),
+    id: "glass-tint",
+    title: msg("Button glass tint"),
     to: "/settings/appearance",
-    searchTerms: [msg("transparent transparency solid menus dialogs composer")],
+    searchTerms: [msg("transparent transparency clear frost cover opacity")],
+  },
+  {
+    id: "glass-card-tint",
+    title: msg("Card glass tint"),
+    to: "/settings/appearance",
+    searchTerms: [msg("transparent transparency clear frost cover opacity")],
+  },
+  {
+    id: "composer-glass",
+    title: msg("Glass message box"),
+    to: "/settings/appearance",
+    searchTerms: [msg("composer input prompt liquid glass card background frost plain")],
+  },
+  {
+    id: "context-menu-style",
+    title: msg("Right-click menus"),
+    to: "/settings/appearance",
+    searchTerms: [msg("context menu native system macos popup")],
+    desktopOnly: true,
+  },
+  {
+    id: "wallpaper",
+    title: msg("Wallpaper"),
+    to: "/settings/appearance",
+    searchTerms: [msg("background image picture photo blur dim")],
+  },
+  {
+    id: "glass-tempo",
+    title: msg("Liquid glass animations"),
+    to: "/settings/appearance",
+    searchTerms: [msg("motion speed fast quick slow tempo menus popups")],
   },
   {
     id: "diff-color-scheme",
@@ -588,6 +618,20 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/labs",
     searchTerms: [msg("beta popout pop out detach floating standalone thread window")],
     desktopOnly: true,
+  },
+  {
+    id: "realms",
+    title: msg("Realms"),
+    to: "/settings/labs",
+    searchTerms: [msg("beta realms workspaces project isolation silence notifications switcher")],
+  },
+  {
+    id: "virtual-folders",
+    title: msg("Virtual project folders"),
+    to: "/settings/labs",
+    searchTerms: [
+      msg("beta virtual folders nested hierarchy docked activity resizable panes icons colors"),
+    ],
   },
 
   {

@@ -2,7 +2,6 @@ import { deriveProjectIdentity } from "../../projectIdentity";
 import { textDirection } from "~/textDirection";
 import type { ProjectIconColor, ProjectIconOverride } from "@t3tools/contracts/project";
 import { T, useGT, useMessages } from "gt-react";
-import { SearchIcon } from "lucide-react";
 import { createElement, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   filterProjectIconNames,
@@ -28,7 +27,7 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Input } from "../ui/input";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
+import { SearchField } from "../ui/search-field";
 import { ScrollArea } from "../ui/scroll-area";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 
@@ -141,28 +140,13 @@ function LucideIconPane({
 
   return (
     <div className="space-y-3">
-      <InputGroup>
-        <InputGroupAddon>
-          <SearchIcon aria-hidden />
-        </InputGroupAddon>
-        {/* Native search inputs clear on Escape even during IME composition. */}
-        <InputGroupInput
-          type="text"
-          role="searchbox"
-          value={query}
-          aria-label={gt`Search Lucide icons`}
-          placeholder={gt`Search all Lucide icons`}
-          autoComplete="off"
-          onChange={(event) => setQuery(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape" || event.nativeEvent.isComposing || event.keyCode === 229)
-              return;
-            if (!query && !event.repeat) return;
-            event.stopPropagation();
-            setQuery("");
-          }}
-        />
-      </InputGroup>
+      <SearchField
+        className="w-full"
+        value={query}
+        aria-label={gt`Search Lucide icons`}
+        placeholder={gt`Search all Lucide icons`}
+        onValueChange={setQuery}
+      />
       {/* A fixed height keeps the centered dialog still as results change; the wrapper
         sizes it because ScrollArea's own `size-full` beats a height class. */}
       <div className="h-64">

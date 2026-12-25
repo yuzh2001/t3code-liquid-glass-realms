@@ -5,6 +5,8 @@ import {
 } from "@t3tools/contracts/assistantCitations";
 import { MessageId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { useGT } from "gt-react";
+import { MessagesSquareIcon, QuoteIcon, Volume2Icon } from "lucide-react";
 import {
   type MouseEvent,
   use,
@@ -30,10 +32,15 @@ import {
   type SelectionPoint,
 } from "~/lib/selectionActions";
 import { useOwnerWindow } from "~/lib/ownerWindow";
+import { cn } from "~/lib/utils";
 import { primaryServerKeybindingsAtom } from "~/state/server";
-import { AssistantSelectionMenu } from "./AssistantSelectionMenu";
+import { GLASS_FIELD_FROST } from "~/liquidGlassTheme";
+import { GlassButtonGroup, GlassButtonGroupItem } from "../liquid-glass/glass-button-group";
 import { usePortalContainer } from "../ui/portal-container";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
+
+/** How long after the timeline last changed the toolbar's glass stops repainting every frame. */
+const TIMELINE_SETTLE_MS = 150;
 
 export function AssistantSelectionToolbar({
   viewport,
@@ -57,6 +64,7 @@ export function AssistantSelectionToolbar({
     readonly read: (messageId: MessageId, node: Node, offset: number) => void;
   };
 }) {
+  const gt = useGT();
   const [selection, setSelection] = useState<{
     citation: AssistantCitation;
     placement: Pick<
@@ -65,6 +73,10 @@ export function AssistantSelectionToolbar({
     >;
     sourceAnchor: AssistantCitationSourceAnchor;
   } | null>(null);
+  const [stacked, setStacked] = useState(false);
+  const [timelineChanging, setTimelineChanging] = useState(false);
+  const rowWidthRef = useRef(0);
+  const placedRef = useRef("");
   const toolbarRef = useRef<HTMLDivElement>(null);
   const citeButtonRef = useRef<HTMLButtonElement>(null);
   const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
@@ -111,15 +123,22 @@ export function AssistantSelectionToolbar({
     action.focus({ preventScroll: true });
   });
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the toolbar DOM node and places it beside the selection before paint; its size follows the actions shown
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the toolbar DOM node, stacks it when its row does not fit, and places it beside the selection before paint
   useLayoutEffect(() => {
     const toolbar = toolbarRef.current;
     if (!toolbar || !selection) return;
     const viewport = { width: view.innerWidth, height: view.innerHeight };
-    // Set before measuring: a narrow timeline wraps the actions, which changes the height, and
-    // an earlier position near the right edge would wrap them sooner.
+    // Measured at the left edge, where nothing squeezes it.
     toolbar.style.left = "0px";
-    toolbar.style.maxWidth = `${resolveSelectionToolbarMaxWidth({ bounds: selection.placement.bounds, viewport })}px`;
+    // A row too wide for the timeline stands as a stack; the row's last width says when it fits again.
+    if (!stacked) rowWidthRef.current = toolbar.offsetWidth;
+    const fits =
+      rowWidthRef.current <=
+      resolveSelectionToolbarMaxWidth({ bounds: selection.placement.bounds, viewport });
+    if (fits === stacked) {
+      setStacked(!fits);
+      return;
+    }
     const position = resolveSelectionToolbarPosition({
       ...selection.placement,
       release: onCite ? (selection.placement.release ?? null) : null,
@@ -128,6 +147,12 @@ export function AssistantSelectionToolbar({
     });
     toolbar.style.left = `${position.x}px`;
     toolbar.style.top = `${position.y}px`;
+    // Its glass is mostly static: moved by hand, it is told to read the page where it now is.
+    const placed = `${position.x}|${position.y}`;
+    if (placedRef.current !== placed) {
+      placedRef.current = placed;
+      toolbar.dispatchEvent(new Event("glass-measure"));
+    }
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the working row can move the selection without a scroll or selectionchange
@@ -217,6 +242,21 @@ export function AssistantSelectionToolbar({
     };
   }, [hiddenThread, threadRef, view, viewport]);
 
+  const shown = selection !== null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a reply streaming under the toolbar changes without a scroll, so its glass repaints while the timeline changes
+  useEffect(() => {
+    if (!viewport || !shown) return;
+    let timer = 0;
+    const watch = new MutationObserver(() => {
+      setTimelineChanging(true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setTimelineChanging(false), TIMELINE_SETTLE_MS);
+    });
+    watch.observe(viewport, { subtree: true, childList: true, characterData: true });
+    // The pending settle still runs, so the next toolbar does not start live.
+    return () => watch.disconnect();
+  }, [shown, viewport]);
+
   if (!selection) return null;
   const tooLong = selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH;
   const dismiss = () => {
@@ -256,15 +296,59 @@ export function AssistantSelectionToolbar({
   };
   if (!onCite && !onAskInSideChat && !readable) return null;
   return createPortal(
-    <AssistantSelectionMenu
+    <GlassButtonGroup
       ref={toolbarRef}
-      citeButtonRef={citeButtonRef}
-      tooLong={tooLong}
-      onCite={onCite && cite}
-      onAskInSideChat={onAskInSideChat && askInSideChat}
-      onRead={readable ? read : undefined}
-      dismiss={dismiss}
-    />,
+      aria-label={gt`Selection actions`}
+      size="sm"
+      material="clear"
+      orientation={stacked ? "vertical" : "horizontal"}
+      // Live only while the timeline changes: a scroll or drag hides it until the page is still
+      // (observeSelectionActions). Frosted as a field is, or the reply reads through it.
+      live={timelineChanging}
+      blur={GLASS_FIELD_FROST.blur}
+      // Stacked, the actions line up at their icons, as a menu's do.
+      className={cn("fixed z-50", stacked && "[&>button]:justify-start")}
+      onPointerDown={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          dismiss();
+        }
+      }}
+    >
+      {onCite ? (
+        <GlassButtonGroupItem
+          ref={citeButtonRef}
+          disabled={tooLong}
+          focusableWhenDisabled={false}
+          data-assistant-cite-action={hiddenThread ? undefined : tooLong ? "disabled" : "enabled"}
+          aria-label={tooLong ? gt`Selection is too long to cite` : gt`Cite selection in composer`}
+          onClick={cite}
+        >
+          <QuoteIcon aria-hidden="true" />
+          {tooLong
+            ? gt`Shorten selection`
+            : gt({ context: "verb, button that quotes the selected text" })`Cite`}
+        </GlassButtonGroupItem>
+      ) : null}
+      {onAskInSideChat ? (
+        <GlassButtonGroupItem
+          disabled={tooLong}
+          focusableWhenDisabled={false}
+          onClick={askInSideChat}
+        >
+          <MessagesSquareIcon aria-hidden="true" />
+          {gt`Ask in side chat`}
+        </GlassButtonGroupItem>
+      ) : null}
+      {readable ? (
+        <GlassButtonGroupItem onClick={read}>
+          <Volume2Icon aria-hidden="true" />
+          {gt`Read from here`}
+        </GlassButtonGroupItem>
+      ) : null}
+    </GlassButtonGroup>,
     portalContainer ?? document.body,
   );
 }

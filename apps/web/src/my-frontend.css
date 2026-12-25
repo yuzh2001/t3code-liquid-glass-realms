@@ -1,0 +1,460 @@
+/* my-frontend: lifted surfaces and the stock look's dark palette. Kept in its own file so a
+   rebase onto a new upstream tag rarely touches it. */
+
+@theme inline {
+  /* Looks like a 25px circle (see --eq): concentric with the 32px capsules 9px inside it. */
+  --radius-composer: calc(25 * var(--eq));
+  /* Inside the composer card's 1px frame. */
+  --radius-composer-inner: calc(24 * var(--eq));
+  /* An item inset one spacing step inside a card's 1px frame, so its corner stays concentric. */
+  --radius-card-inset: calc(var(--radius-2xl) - 1px - var(--spacing));
+  /* A glass popup surface (popover, select, toast, banner, link preview) looks like a 17px circle:
+     under half the height of two lines of text, so only a one-line one is drawn as a capsule. */
+  --radius-glass-popup: calc(17 * var(--eq));
+  /* A menu, select or combobox under a coarse pointer (sm and up it is a popup surface's): its
+     rows are taller. */
+  --radius-glass-menu: calc(19 * var(--eq));
+  /* A menu row 4px inside that corner, concentric with it. */
+  --radius-glass-menu-inset: calc(15 * var(--eq));
+  /* A corner control 4px inside a popup surface, concentric with it. */
+  --radius-glass-popup-inset: calc(13 * var(--eq));
+  /* A card attached to the composer: with its tucked-in part, one row stays under half its height,
+     so it keeps a continuous corner rather than turning into a capsule. Its corner button sits 4px in. */
+  --radius-glass-tab: calc(13 * var(--eq));
+  --radius-glass-tab-inset: calc(9 * var(--eq));
+  /* A whole surface, glass or solid: a dialog, a card popover. */
+  --radius-glass-card: calc(25 * var(--eq));
+  --shadow-lift: var(--lift-shadow);
+  --shadow-lift-row: var(--lift-row-shadow);
+}
+
+/* User bubbles (shadow-lift), every liquid glass card and popup surface (--lift-shadow) and the
+   sidebar's chosen row (shadow-lift-row). */
+:root {
+  --lift-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 4px 12px rgb(0 0 0 / 6%), 0 12px 32px rgb(0 0 0 / 6%);
+  --lift-row-shadow: 0 1px 2px rgb(0 0 0 / 5%), 0 2px 8px rgb(0 0 0 / 6%);
+
+  @variant dark {
+    --lift-shadow:
+      0 1px 2px rgb(0 0 0 / 18%), 0 4px 12px rgb(0 0 0 / 16%), 0 10px 28px rgb(0 0 0 / 14%);
+    --lift-row-shadow: 0 1px 2px rgb(0 0 0 / 10%), 0 2px 5px rgb(0 0 0 / 8%);
+  }
+}
+
+/* Legend List gives each timeline row inline `contain: paint`, which would cut a user bubble's
+   lift shadow at the row's edge. A clip margin keeps the containment and lets the shadow show. */
+.messages-timeline-scroll .legend-list-content-container > div > div {
+  overflow-clip-margin: 2.5rem;
+}
+
+/* `:not([data-theme-id])` keeps these above the stock tokens whatever their order, and lets a
+   chosen theme win. */
+:root:not([data-theme-id]) {
+  @variant dark {
+    /* Graphite greys in place of true black: the chrome sits a step below the canvas, and
+       cards, popovers and the composer a step above it. */
+    --background: #1f1f1f;
+    --app-chrome-background: #181818;
+    --toolbar-border: #2b2b2b;
+    --toolbar-control: #313131;
+    --toolbar-control-hover: #3c3c3c;
+    --surface-raised: #252526;
+    --foreground: #f5f5f5;
+    --card: #252526;
+    --card-foreground: #f5f5f5;
+    --popover: #252526;
+    --popover-foreground: #f5f5f5;
+    --secondary-foreground: #f5f5f5;
+    --muted-foreground: #a1a1a1;
+    --accent: rgb(255 255 255 / 4%);
+    --accent-foreground: #f5f5f5;
+    --message-surface: #2d2d2d;
+    --message-action-hover: #2f60d9;
+    --border: #2b2b2b;
+    --input: #3c3c3c;
+    --sidebar: #181818;
+    --sidebar-control-surface: #252526;
+    --sidebar-row-hover: #2a2d2e;
+    --sidebar-row-active: #37373d;
+    --sidebar-row-selected: #37373d;
+    --sidebar-stage-fade: #181818;
+    --code-background: #181818;
+    --terminal-background: #181818;
+    --terminal-selection-background: #264f78;
+  }
+}
+
+:root:not([data-theme-id]) [data-app-sidebar] {
+  @variant dark {
+    --background: #181818;
+    --card: #181818;
+    --accent: #2a2d2e;
+    --muted: #252526;
+    --border: #2b2b2b;
+    --input: #3c3c3c;
+    --sidebar-row-hover: #2a2d2e;
+    --sidebar-row-active: #37373d;
+    --sidebar-row-selected: #37373d;
+  }
+}
+
+/* index.css gives these their themed look only under `html[data-theme-id]`; the stock theme
+   keeps it here. Header actions are filled controls, chat code blocks sit on the code tokens. */
+:root:not([data-theme-id]) {
+  &
+    [data-chat-header]
+    :is([data-slot="button"], [data-slot="menu-trigger"], [data-toolbar-control]) {
+    --control-icon-color: var(--contrast-toolbar-control-foreground);
+    background-color: var(--toolbar-control);
+    border-color: var(--contrast-toolbar-border);
+    color: var(--contrast-toolbar-control-foreground);
+
+    &:hover,
+    &[data-pressed] {
+      background-color: var(--toolbar-control-hover);
+    }
+  }
+
+  & [data-chat-header] [data-slot="separator"] {
+    background-color: var(--contrast-toolbar-border);
+  }
+
+  & :is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock {
+    background-color: var(--code-background);
+    border-color: var(--contrast-border);
+    color: var(--code-foreground);
+  }
+
+  & :is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock pre {
+    background-color: transparent;
+  }
+}
+
+/* Wallpaper (Settings → Appearance), set by wallpaper.ts: an image behind the whole window, a
+   layer over it that blurs and dims it, and the window's own surfaces cleared to show it. */
+[data-app-wallpaper] {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--app-wallpaper) center / cover no-repeat;
+}
+[data-app-wallpaper] > div {
+  position: absolute;
+  inset: 0;
+  backdrop-filter: var(--app-wallpaper-filter, none);
+  background-color: color-mix(
+    in srgb,
+    var(--background) var(--app-wallpaper-dim, 40%),
+    transparent
+  );
+}
+/* useTheme writes the chrome colour on body inline (syncBrowserChromeTheme). */
+html[data-wallpaper] body {
+  background: transparent !important;
+}
+/* Unseen under the wallpaper, but liquid glass takes the first background it finds above a
+   button as the page's colour, light or dark. With the window cleared that is html, whose inline
+   colour syncBrowserChromeTheme stops updating once the surfaces it reads are transparent. */
+html[data-wallpaper] {
+  background-color: var(--background) !important;
+}
+html[data-wallpaper] [data-slot="sidebar-inset"],
+html[data-wallpaper] div:has(> [data-chat-column]),
+html[data-wallpaper] [data-chat-header],
+html[data-wallpaper] [data-workspace-area="conversation"] {
+  background: transparent;
+}
+/* The wallpaper is tinted and blurred more behind the conversation lane, easing out to its sides.
+   ChatCanvas portals it into the chat column with the lane's insets. It sits under the content
+   (z-index -1), so it never blurs the header. Where the chat is too narrow for the fades, they
+   run past the column, which clips them at its edge. The right panel has its own tint. */
+[data-chat-backdrop] {
+  display: none;
+}
+html[data-wallpaper]:not([data-wallpaper-chat="off"])
+  [data-chat-backdrop]:not([data-preview-panel-mode="inline"] *) {
+  --chat-backdrop-fade: 16rem;
+  --chat-backdrop-solid: min(
+    var(--chat-content-max-width) + 3rem,
+    100% - var(--chat-lane-inset-start) - var(--chat-lane-inset-end)
+  );
+  display: block;
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  inset-inline-start: calc(
+    50% + (var(--chat-lane-inset-start) - var(--chat-lane-inset-end)) / 2 -
+      var(--chat-backdrop-solid) / 2 - var(--chat-backdrop-fade)
+  );
+  width: calc(var(--chat-backdrop-solid) + 2 * var(--chat-backdrop-fade));
+  pointer-events: none;
+}
+[data-chat-backdrop][data-lane-sliding] {
+  transition-property: --chat-lane-inset-start, --chat-lane-inset-end;
+}
+[data-chat-backdrop][data-lane-sliding="open"] {
+  transition-duration: var(--chat-lane-open-duration);
+  transition-timing-function: var(--chat-lane-open-ease);
+}
+[data-chat-backdrop][data-lane-sliding="close"] {
+  transition-duration: var(--chat-lane-close-duration);
+  transition-timing-function: var(--chat-lane-close-ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-chat-backdrop][data-lane-sliding] {
+    transition: none;
+  }
+}
+/* Siblings, not nested: a backdrop filter under a masked parent would see only that parent.
+   Each fades in from --ramp-from over --ramp-span on a smootherstep curve: a linear fade's kinks
+   read as lines where the wallpaper's colour and detail come back. The blur ramps in later,
+   further in than the tint, so the sides blur progressively. */
+html[data-wallpaper] [data-chat-backdrop] > * {
+  position: absolute;
+  inset: 0;
+  mask-image: linear-gradient(
+    to right,
+    rgb(0 0 0 / 0) calc(var(--ramp-from) + var(--ramp-span) * 0),
+    rgb(0 0 0 / 0.009) calc(var(--ramp-from) + var(--ramp-span) * 0.1),
+    rgb(0 0 0 / 0.058) calc(var(--ramp-from) + var(--ramp-span) * 0.2),
+    rgb(0 0 0 / 0.163) calc(var(--ramp-from) + var(--ramp-span) * 0.3),
+    rgb(0 0 0 / 0.317) calc(var(--ramp-from) + var(--ramp-span) * 0.4),
+    rgb(0 0 0 / 0.5) calc(var(--ramp-from) + var(--ramp-span) * 0.5),
+    rgb(0 0 0 / 0.683) calc(var(--ramp-from) + var(--ramp-span) * 0.6),
+    rgb(0 0 0 / 0.837) calc(var(--ramp-from) + var(--ramp-span) * 0.7),
+    rgb(0 0 0 / 0.942) calc(var(--ramp-from) + var(--ramp-span) * 0.8),
+    rgb(0 0 0 / 0.991) calc(var(--ramp-from) + var(--ramp-span) * 0.9),
+    rgb(0 0 0 / 1) calc(var(--ramp-from) + var(--ramp-span) * 1),
+    rgb(0 0 0 / 1) calc(100% - var(--ramp-from) - var(--ramp-span) * 1),
+    rgb(0 0 0 / 0.991) calc(100% - var(--ramp-from) - var(--ramp-span) * 0.9),
+    rgb(0 0 0 / 0.942) calc(100% - var(--ramp-from) - var(--ramp-span) * 0.8),
+    rgb(0 0 0 / 0.837) calc(100% - var(--ramp-from) - var(--ramp-span) * 0.7),
+    rgb(0 0 0 / 0.683) calc(100% - var(--ramp-from) - var(--ramp-span) * 0.6),
+    rgb(0 0 0 / 0.5) calc(100% - var(--ramp-from) - var(--ramp-span) * 0.5),
+    rgb(0 0 0 / 0.317) calc(100% - var(--ramp-from) - var(--ramp-span) * 0.4),
+    rgb(0 0 0 / 0.163) calc(100% - var(--ramp-from) - var(--ramp-span) * 0.3),
+    rgb(0 0 0 / 0.058) calc(100% - var(--ramp-from) - var(--ramp-span) * 0.2),
+    rgb(0 0 0 / 0.009) calc(100% - var(--ramp-from) - var(--ramp-span) * 0.1),
+    rgb(0 0 0 / 0) calc(100% - var(--ramp-from) - var(--ramp-span) * 0)
+  );
+}
+html[data-wallpaper] [data-chat-backdrop] > :first-child {
+  --ramp-from: 0px;
+  --ramp-span: calc(var(--chat-backdrop-fade) * 0.75);
+  backdrop-filter: var(--app-wallpaper-chat-soft-filter, none);
+  background-color: color-mix(
+    in srgb,
+    var(--background) var(--app-wallpaper-chat-tint, 0%),
+    transparent
+  );
+}
+html[data-wallpaper-chat="tint"] [data-chat-backdrop] > :last-child {
+  display: none;
+}
+html[data-wallpaper] [data-chat-backdrop] > :last-child {
+  --ramp-from: calc(var(--chat-backdrop-fade) * 0.25);
+  --ramp-span: calc(var(--chat-backdrop-fade) * 0.75);
+  backdrop-filter: var(--app-wallpaper-chat-filter, none);
+}
+html[data-wallpaper] [data-slot="sidebar-inner"] {
+  background: color-mix(in srgb, var(--sidebar) 45%, transparent);
+}
+/* The right panel is tinted like the left sidebar. Each of its views stacks more full-bleed layers
+   of the panel's colour, which are cleared. Kept: what covers scrolling content (overlays, sticky
+   headers), controls and cards (ui/ primitives carry data-slot, the rest are rounded), and a side
+   chat's own content, which follows the main chat's rules above. */
+html[data-wallpaper] [data-preview-panel-mode="inline"] {
+  background: color-mix(in srgb, var(--background) 45%, transparent);
+}
+html[data-wallpaper]
+  [data-preview-panel-mode="inline"]
+  .bg-background:not(.absolute, .sticky, [data-slot], [class*="rounded"], [data-chat-column] *) {
+  background: transparent;
+}
+
+/* The accent of the kit's glass controls (switch and checkbox fills, the slider's filled track).
+   The canvas reads its computed value, so a var() reference resolves here, at the root. */
+:root {
+  --glass-accent: var(--primary);
+}
+
+/* Liquid glass hosts. Layered, so a utility class on the host (absolute, fixed) still wins over
+   relative. Kept here, not in the kit's <style>, which React hoists above this file: a layer named
+   there first would put `components` before `base`, and the base reset would beat every component. */
+@layer components {
+  :where([data-glass-host]) {
+    position: relative;
+    isolation: isolate;
+  }
+}
+
+/* Liquid glass and everything on it has continuous corners, the curve the glass itself draws
+   (engine.ts roundRect); a capsule keeps its semicircles. The composer's pane and outline sit
+   around its glass, so they follow it too, and so does its card with the glass turned off. */
+:where(
+  [data-glass-host],
+  [data-glass-popup],
+  [data-glass-host] *,
+  [data-glass-popup] *,
+  [data-composer-card],
+  [data-composer-card] *,
+  [data-slot="composer-shell"],
+  [data-slot="composer-host"]
+),
+:where(
+  [data-glass-host],
+  [data-glass-popup],
+  [data-glass-host] *,
+  [data-glass-popup] *,
+  [data-composer-card],
+  [data-composer-card] *,
+  [data-slot="composer-shell"],
+  [data-slot="composer-host"]
+)::before,
+:where(
+  [data-glass-host],
+  [data-glass-popup],
+  [data-glass-host] *,
+  [data-glass-popup] *,
+  [data-composer-card],
+  [data-composer-card] *,
+  [data-slot="composer-shell"],
+  [data-slot="composer-host"]
+)::after {
+  corner-shape: squircle;
+}
+:where(
+  [data-glass-host],
+  [data-glass-popup],
+  [data-glass-host] *,
+  [data-glass-popup] *,
+  [data-composer-card] *
+).rounded-full {
+  corner-shape: round;
+}
+/* A row with a second line is a rectangle four pixels inside the popup's corner; the unlayered
+   rule beats the row's rounded-full, which one-line rows and fixed-height glass rows keep. */
+:is(
+    [data-slot="menu-item"],
+    [data-slot="menu-checkbox-item"],
+    [data-slot="menu-radio-item"],
+    [data-slot="menu-sub-trigger"],
+    [data-slot="select-item"],
+    [data-slot="combobox-item"]
+  ):not([data-glass-row]):has([data-slot="picker-row-description"]) {
+  border-radius: var(--radius-glass-menu-inset);
+  corner-shape: squircle;
+  @media (min-width: 40rem) {
+    border-radius: var(--radius-glass-popup-inset);
+  }
+  /* A popup holding one such row is short enough to be a capsule: the row follows it. */
+  [data-glass-pill] & {
+    corner-shape: round;
+  }
+}
+/* Glass whose corners reach half its height is drawn as a capsule (glass-layer marks it
+   data-glass-pill), whatever curve its radius asks for: its shadow, and the composer's pane and
+   outline (back if the glass is lost while it is a capsule), round off the same way. */
+[data-glass-pill],
+[data-glass-pill]::before,
+[data-glass-pill]::after,
+[data-glass-pill] > [aria-hidden],
+[data-slot="composer-shell"]:has([data-composer-card][data-glass-pill])::before,
+[data-slot="composer-host"]:has([data-composer-card][data-glass-pill])::before,
+[data-slot="composer-host"]:has([data-composer-card][data-glass-pill])::after,
+[data-composer-card][data-glass-pill] > [data-chat-composer-surface] {
+  corner-shape: round;
+}
+
+/* The composer's CSS pane and outlines (the card's own, under an attached banner) are only its
+   look until its glass draws: once it has, the glass draws the edge, and no backdrop blur is
+   computed beneath it. A frosted card (glass turned off) draws its own frost and edge the same way. */
+[data-slot="composer-shell"]:has([data-composer-card][data-glass-ready])::before,
+[data-slot="composer-host"]:has([data-composer-card][data-glass-ready])::before,
+[data-slot="composer-host"]:has([data-composer-card][data-glass-ready])::after,
+[data-composer-card][data-glass-ready]::after,
+[data-slot="composer-shell"]:has([data-composer-card="frosted"])::before,
+[data-slot="composer-host"]:has([data-composer-card="frosted"])::before,
+[data-slot="composer-host"]:has([data-composer-card="frosted"])::after {
+  display: none;
+}
+
+/* A continuous corner of radius R looks like a circle of about 0.54 R (the two meet on the
+   diagonal). `--eq` turns the circle a corner should look like into the radius to draw:
+   calc(25 * var(--eq)) looks like a 25px circle, so concentric corners stay addition (a child's
+   look plus its inset). Without corner-shape a corner is a circle, and its look is its radius.
+   `--eq` is in rem, to scale with the interface size as the spacing inside a card does; `--eq-px`
+   stays put, for cards whose contents are the liquid glass kit's fixed px sizes, and `--eq-k`
+   scales a look that mixes the two. */
+:root {
+  --eq-k: 1;
+  --eq: calc(var(--eq-k) * 0.0625rem);
+  --eq-px: calc(var(--eq-k) * 1px);
+}
+@supports (corner-shape: squircle) {
+  :root {
+    --eq-k: 1.8406;
+  }
+}
+
+/* Dialogs, the theme editor and the standalone pages ask for a decision: a solid card, so what they
+   say reads on its own. Liquid glass is kept for what is only glanced at. */
+.dialog-glass {
+  background: var(--popover);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:where([data-slot="dialog-popup"], [data-slot="alert-dialog-popup"]),
+:where([data-slot="dialog-footer"], [data-slot="alert-dialog-footer"]) {
+  corner-shape: squircle;
+}
+/* Chromium clips by a continuous corner with one sheet-sized mask per composited layer inside it.
+   Settings holds dozens of glass canvases, so on a 2x screen the masks used up its tile memory and
+   the page drew only the glass. The sheet doesn't clip; what reaches its corners draws its own. */
+@media (min-width: 40rem) {
+  [data-app-modal] {
+    overflow: visible;
+  }
+  [data-app-modal] [data-workspace-area="settings-nav"] {
+    border-start-start-radius: calc(var(--radius-2xl) - 1px);
+    border-end-start-radius: calc(var(--radius-2xl) - 1px);
+    corner-shape: squircle;
+  }
+  /* Its search overlay spans the sheet below md. */
+  @media (width < 48rem) {
+    [data-app-modal] [data-workspace-area="settings-nav"][class~="max-md:absolute"] {
+      border-radius: calc(var(--radius-2xl) - 1px);
+    }
+  }
+}
+
+/* An attached composer card's tucked-in bottom is masked away: the composer's glass shows the chat
+   there, not the card under it. One gradient, so glass behind it reads the mask too (dom-snapshot);
+   the overlap bleeds 1px past the seam for Chromium's fractional-pixel backdrop loss. */
+[data-composer-banner-surface="attached"] {
+  mask-image: linear-gradient(
+    to top,
+    transparent var(--chat-composer-attachment-overlap),
+    black var(--chat-composer-attachment-overlap)
+  );
+}
+
+/* A glass find bar or number field keeps its input in a wrapper, out of reach of the kit's focus
+   ring for a field (glass-layer.tsx), so the wrapper draws the same ring. */
+[data-slot="input-group"][data-glass-ready]:has(input:focus-visible),
+[data-glass-host][data-slot="number-field-group"][data-glass-ready]:has(input:focus-visible) {
+  outline: 2px solid #3291ff;
+  outline-offset: 2px;
+}
+
+/* Glass draws its own border, so invalid fields keep the error tone as an outline. */
+[data-glass-host][data-slot="input-control"][data-glass-ready]:has(input[aria-invalid="true"]),
+[data-glass-host][data-slot="textarea-control"][data-glass-ready]:has(
+    textarea[aria-invalid="true"]
+  ),
+[data-glass-host][data-slot="number-field-group"][data-glass-ready]:has(input[aria-invalid="true"]),
+[data-glass-host][data-slot="input-group"][data-glass-ready]:has([aria-invalid="true"]) {
+  outline: 2px solid color-mix(in oklab, var(--destructive) 68%, transparent);
+  outline-offset: 2px;
+}
