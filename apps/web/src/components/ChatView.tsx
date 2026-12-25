@@ -295,6 +295,7 @@ import {
   useEnvironmentSettings,
 } from "../hooks/useSettings";
 import { useDeadlinePassed, useNowAfter, useNowAfterDeadlines } from "../hooks/useDeadline";
+import { useThreadLinksStore } from "../threadLinksStore";
 import { usePanelAnimationSettings, usePanelPresence } from "../panelAnimations";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useWorktreeRepositoryChoices } from "../hooks/useWorktreeRepositoryChoices";
@@ -413,6 +414,7 @@ import {
   WorkspaceTitlebarControls,
 } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
+import { ThreadResourcesBubble } from "./chat/ThreadResourcesBubble";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import {
   offersWorkspaceModes,
@@ -847,6 +849,7 @@ export default function ChatView(props: ChatViewProps) {
   })();
   const settings = useEnvironmentSettings(environmentId);
   const clientSettingsHydrated = useClientSettingsHydrated();
+  const conversationResourcesEnabled = useThreadLinksStore((state) => state.enabled);
   const timestampFormat = settings.timestampFormat;
   const navigate = useNavigate();
   // Selects a quote link's location only: any other navigation would render the outgoing
@@ -2912,6 +2915,7 @@ export default function ChatView(props: ChatViewProps) {
     createBrowserSurface,
     createBrowserSurfaceStable,
     duplicateBrowserSurfaceStable,
+    togglePinBrowserSurface,
     keepFileSurfaceStable,
     moveRightPanelSurfacesStable,
     onOpenToolDiffStable,
@@ -4237,6 +4241,7 @@ export default function ChatView(props: ChatViewProps) {
               COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
             )}
           >
+            <div aria-hidden data-chat-header-backdrop />
             {isElectron && !rightPanelControlsInPanel ? (
               <span
                 aria-hidden
@@ -4449,6 +4454,17 @@ export default function ChatView(props: ChatViewProps) {
               )}
             </div>
 
+            {/* The conversation slides with the panel. Its transform would anchor the fixed
+                wallpaper to the conversation instead of the window. */}
+            {!embedded && !poppedOut ? (
+              <div
+                aria-hidden
+                hidden={hasTimelineTopBanner || isThreadFindActive}
+                data-timeline-fade
+                className="pointer-events-none absolute top-0 right-(--app-scrollbar-width) left-0 z-1 h-9 overflow-clip"
+              />
+            ) : null}
+
             <div
               {...workspaceAreaProps(
                 "composer",
@@ -4512,6 +4528,15 @@ export default function ChatView(props: ChatViewProps) {
                           aria-busy={queuedRunEdit.isSaving}
                         >
                           <div className="relative z-10">
+                            {conversationResourcesEnabled && activeThreadRef && isServerThread ? (
+                              <ThreadResourcesBubble
+                                key={routeThreadKey}
+                                threadRef={activeThreadRef}
+                                canEdit={canOperateThread}
+                                onImageExpand={onExpandTimelineImageStable}
+                                onFileOpen={openFileAttachmentStable}
+                              />
+                            ) : null}
                             {showProviderSubagentBar ? (
                               <ProviderSubagentBar
                                 provider={selectedProviderEntry ?? null}
@@ -4952,7 +4977,7 @@ export default function ChatView(props: ChatViewProps) {
           maximized={rightPanelMaximized}
           layoutControls={
             rightPanelOpen ? (
-              <div className="mr-px flex items-center gap-1">
+              <div className="mr-px flex items-center gap-2">
                 <RightPanelMaximizeControl
                   maximized={rightPanelMaximized}
                   onToggle={toggleRightPanelMaximizedStable}
@@ -4992,6 +5017,7 @@ export default function ChatView(props: ChatViewProps) {
           onAddBrowser={() => createBrowserSurface()}
           onAddBrowserInProfile={createBrowserSurfaceStable}
           onDuplicateBrowser={duplicateBrowserSurfaceStable}
+          onTogglePinBrowser={togglePinBrowserSurface}
           onAddTerminal={addTerminalSurfaceStable}
           onAddDiff={addDiffSurfaceStable}
           onAddFiles={addFilesSurfaceStable}

@@ -122,6 +122,7 @@ import {
   liveAnswerPreview,
   type MessagesTimelineRow,
   type TimelineLatestRun,
+  timelineTurns,
 } from "./MessagesTimeline.logic";
 import { type ThreadFindMatch } from "./threadFind";
 import { useThreadFindNavigation } from "./useThreadFindNavigation";
@@ -232,7 +233,7 @@ function TimelineListFooter({
   return (
     <div>
       <div ref={contentRef}>{children}</div>
-      <div className="relative min-h-4 overflow-clip">
+      <div data-timeline-sync-slot className="relative min-h-4 overflow-clip">
         {status === null ? null : (
           <div className="pointer-events-none absolute inset-x-0 top-0">{status}</div>
         )}
@@ -1681,14 +1682,19 @@ const ConversationTimeline = memo(function ConversationTimeline({
         handleContentSizeChanged(laidOutData);
       });
     };
-    const stopListeningToContentSize = list
-      ?.getState()
-      .listen("totalSize", () => scheduleContentSizeChanged());
-    const stopListeningToHeaderSize = list?.getState().listen("headerSize", (size) => {
+    const state = list?.getState();
+    const updateTopEdge = (atStart: boolean) => {
+      scrollNode?.toggleAttribute("data-overflow-y-start", !atStart);
+    };
+    if (state) updateTopEdge(state.isAtStart);
+    const stopListeningToStart = state?.listen("isAtStart", updateTopEdge);
+    const stopListeningToContentSize = state?.listen("totalSize", scheduleContentSizeChanged);
+    const stopListeningToHeaderSize = state?.listen("headerSize", (size) => {
       headerSizeRef.current = Number.isFinite(size) ? size : 0;
     });
     scheduleContentSizeChanged();
     return () => {
+      stopListeningToStart?.();
       stopListeningToContentSize?.();
       stopListeningToHeaderSize?.();
       stopListeningToViewportNavigation?.();
@@ -1799,11 +1805,15 @@ const ConversationTimeline = memo(function ConversationTimeline({
             />
           ))
       : null;
+  const turns = timelineTurns(rows);
   const renderItem = ({ item }: { item: MessagesTimelineRow }) => (
     <TimelineRowCtx value={sharedState}>
       {gapControls(item.id)}
       <div
         className="messages-timeline-row-frame"
+        data-turn={turns.slots.get(item.id)?.turn}
+        data-turn-edge={turns.slots.get(item.id)?.edge}
+        data-latest-turn={turns.latest ?? undefined}
         onPlayCapture={(event) => onAudioPlaybackChange(item.id, event)}
         onPauseCapture={(event) => onAudioPlaybackChange(item.id, event)}
         onEndedCapture={(event) => onAudioPlaybackChange(item.id, event)}
@@ -2011,7 +2021,11 @@ function TimelineHistoryControl(props: MessagesTimelineHistoryControls) {
           </TimelineHistoryDivider>
         ) : null}
         {props.error !== null ? (
-          <p role="status" className="wrap-anywhere text-center text-muted-foreground text-xs">
+          <p
+            data-chat-blur="center"
+            role="status"
+            className="wrap-anywhere text-center text-muted-foreground text-xs"
+          >
             {threadErrorText(props.error, messages)}
           </p>
         ) : null}
@@ -2067,7 +2081,9 @@ function TimelineHistoryDivider({
       className="flex w-full cursor-pointer items-center gap-3 py-1.5 text-muted-foreground text-xs hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default"
     >
       <span aria-hidden="true" className={rule} />
-      <span className="shrink-0">{children}</span>
+      <span data-chat-blur="center" className="shrink-0">
+        {children}
+      </span>
       <span aria-hidden="true" className={rule} />
     </button>
   );

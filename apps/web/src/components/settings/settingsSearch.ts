@@ -406,7 +406,16 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "wallpaper",
     title: msg("Wallpaper"),
     to: "/settings/appearance",
-    searchTerms: [msg("background image picture photo blur dim")],
+    searchTerms: [
+      msg("background image picture photo blur dim"),
+      msg("chat backdrop tint band turn cards conversation readability"),
+    ],
+  },
+  {
+    id: "panel-readability",
+    title: msg("Right sidebar readability"),
+    to: "/settings/appearance",
+    searchTerms: [msg("Wallpaper"), msg("right panel translucent balanced high readability")],
   },
   {
     id: "glass-tempo",
@@ -597,6 +606,32 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Group color background"),
     to: "/settings/labs",
     searchTerms: [msg("beta thread group tint colour background highlight sidebar")],
+  },
+  {
+    id: "pinned-thread-style",
+    title: msg("Customize pinned threads"),
+    to: "/settings/labs",
+    searchTerms: [msg("beta pinned threads highlight icon emoji role sidebar")],
+  },
+  {
+    id: "pinned-thread-large-icon",
+    title: msg("Larger icon"),
+    to: "/settings/labs",
+    // Shown inside the pinned threads row only while it is on, so search lands on the parent.
+    targetId: "pinned-thread-style",
+    searchTerms: [msg("beta pinned threads large icon")],
+  },
+  {
+    id: "thread-prompt-enabled",
+    title: msg("Project instructions"),
+    to: "/settings/labs",
+    searchTerms: [msg("beta prompt instructions first message new threads language")],
+  },
+  {
+    id: "conversation-resources",
+    title: msg("Conversation resources"),
+    to: "/settings/labs",
+    searchTerms: [msg("beta attachments links files pages bubble")],
   },
   {
     id: "boring-sidebar-multiline",

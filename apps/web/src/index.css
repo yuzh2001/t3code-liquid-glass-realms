@@ -174,7 +174,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     var(--sidebar-content-inset) + 0.5rem - (var(--workspace-titlebar-control-size) - 1rem) / 2
   );
   --workspace-controls-left: calc(env(safe-area-inset-left) + var(--workspace-controls-left-inset));
-  --workspace-controls-right: calc(env(safe-area-inset-right) + 0.75rem);
+  /* With the groups' 1px margin, matches the 9px above a small glass group in the 52px topbar. */
+  --workspace-controls-right: calc(env(safe-area-inset-right) + 0.5rem);
   --workspace-native-controls-inset: 0px;
   --workspace-titlebar-scroll-fade-height: 1.5rem;
   --chat-content-max-width: 46rem;
@@ -193,7 +194,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     --workspace-titlebar-control-size: 1.75rem;
   }
 
-  /* Reasoning levels in the model picker; Ultra uses .effort-spectrum instead. */
+  /* Reasoning levels in the model picker and composer. */
   --effort-low: var(--color-green-600);
   --effort-medium: var(--color-cyan-600);
   --effort-high: var(--color-blue-600);
@@ -704,6 +705,33 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     100% calc(var(--workspace-titlebar-scroll-fade-height) + 1px),
     100% calc(100% - var(--workspace-titlebar-scroll-fade-height)),
     var(--app-scrollbar-width) 100%;
+}
+
+/* Masking the entire Settings scroller forces Chromium to composite a viewport-sized mask. */
+@utility settings-scroll-fade {
+  isolation: isolate;
+
+  &::before {
+    content: "";
+    display: block;
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    pointer-events: none;
+    height: var(--workspace-titlebar-scroll-fade-height);
+    margin-bottom: calc(-1 * var(--workspace-titlebar-scroll-fade-height));
+    background: var(--background);
+    mask: linear-gradient(
+        black,
+        rgb(0 0 0 / 90%) 10%,
+        rgb(0 0 0 / 70%) 24%,
+        rgb(0 0 0 / 42%) 42%,
+        rgb(0 0 0 / 18%) 62%,
+        rgb(0 0 0 / 4%) 82%,
+        transparent
+      )
+      top / 100% calc(100% + 1px) no-repeat;
+  }
 }
 
 /* Virtualizers own their native scroll element, so they cannot use ScrollArea's
@@ -2678,7 +2706,7 @@ code {
   filter: saturate(1.2);
 }
 
-/* Ultra in the reasoning slider: the ultrathink spectrum on its bars and its name. */
+/* Ultra and Ultrathink labels in the composer and shortcut tip. */
 .effort-spectrum {
   background-image: linear-gradient(
     120deg,

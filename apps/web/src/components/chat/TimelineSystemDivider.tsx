@@ -67,7 +67,9 @@ export function TimelineSystemDivider(props: {
           label={props.actionLabel}
         />
       ) : (
-        <WorkLogRow icon={icon} label={label} wrapLabel />
+        <div data-chat-blur="center">
+          <WorkLogRow icon={icon} label={label} wrapLabel />
+        </div>
       )}
     </div>
   );

@@ -22,6 +22,8 @@ import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore
 import { usePanelAnimationSettings } from "../../panelAnimations";
 import { observeResize } from "../../lib/observeResize";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { useChatSurface, useWallpaperRevision } from "../../wallpaper";
+import { startTurnBackdrops } from "./turnBackdrops";
 import {
   CHAT_LANE_CLOSE_MS,
   CHAT_LANE_OPEN_MS,
@@ -102,6 +104,7 @@ export function ChatCanvas({
   const detailsCardWidthProbeRef = useRef<HTMLDivElement | null>(null);
   const [timelineElement, registerTimeline] = useState<HTMLElement | null>(null);
   const [chatColumn, setChatColumn] = useState<HTMLElement | null>(null);
+  const [backdropHost, setBackdropHost] = useState<HTMLElement | null>(null);
   const { active: panelAnimationsActive, durationMs: panelAnimationDurationMs } =
     usePanelAnimationSettings();
   const lastStableRef = useRef<{
@@ -110,10 +113,22 @@ export function ChatCanvas({
     centerX: number;
   } | null>(null);
   const panelSlidingRef = useRef(false);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- finds the chat column in the DOM, which the wallpaper backdrop is portaled into
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- finds the chat column in the DOM, and where the wallpaper backdrop is portaled
   useLayoutEffect(() => {
-    setChatColumn(elementRef.current?.closest<HTMLElement>("[data-chat-column]") ?? null);
+    const column = elementRef.current?.closest<HTMLElement>("[data-chat-column]") ?? null;
+    setChatColumn(column);
+    // The inline panel uses the portaled backdrop to switch its blur to the tabs and thread header.
+    setBackdropHost(
+      elementRef.current?.closest<HTMLElement>('[data-preview-panel-mode="inline"]') ?? column,
+    );
   }, []);
+  const wallpaper = useWallpaperRevision();
+  const [chatSurface] = useChatSurface();
+  const turnCards = wallpaper !== null && chatSurface === "turn";
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- draws the turn cards, DOM outside React behind the timeline's rows
+  useEffect(() => {
+    if (turnCards && elementRef.current) return startTurnBackdrops(elementRef.current);
+  }, [turnCards]);
   const measurements = useStore(store, (state) => selectCanvasMeasurements(state, rightPanelOpen));
   const detailsCardMeasurement = useStore(store, (state) => state.detailsCardMeasurement);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes canvas, find bar and timeline resizes and writes the measurements to the canvas store
@@ -293,36 +308,26 @@ export function ChatCanvas({
     for (const target of targets) target.style.willChange = "transform";
     const animations = targets.map((target) => target.animate(keyframes, timing));
     let disposed = false;
-    const repaintTimers: number[] = [];
     const finish = () => {
-      if (disposed) return;
       panelSlidingRef.current = false;
       chatColumn?.removeAttribute("data-panel-sliding");
       chatColumn?.removeAttribute("data-glass-pause");
       for (const target of targets) target.style.willChange = "";
-      if (lastStableRef.current) lastStableRef.current.centerX = readLaneCenterX(element);
+      if (!disposed && lastStableRef.current)
+        lastStableRef.current.centerX = readLaneCenterX(element);
+      // The docked card stops moving before the wallpaper behind it does.
       if (element.ownerDocument.documentElement.hasAttribute("data-wallpaper")) {
-        const shell = element.querySelector('[data-slot="composer-shell"]');
-        if (shell) {
-          const hosts = Array.from(
-            shell.querySelectorAll("[data-glass-host]:not([data-glass-tinted])"),
-          );
-          hosts.forEach((glassHost, index) => {
-            const timer = window.setTimeout(
-              () => {
-                if (!disposed) glassHost.dispatchEvent(new Event("glass-repaint"));
-              },
-              60 + index * 50,
-            );
-            repaintTimers.push(timer);
-          });
-        }
+        element
+          .querySelector('[data-thread-details-panel="inline"] [data-thread-details-card]')
+          ?.dispatchEvent(new Event("glass-repaint"));
       }
     };
-    void Promise.allSettled(animations.map((animation) => animation.finished)).then(finish);
+    void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+      if (!disposed) finish();
+    });
     return () => {
       disposed = true;
-      for (const timer of repaintTimers) window.clearTimeout(timer);
+      const interrupted = panelSlidingRef.current;
       if (animations[0]?.playState === "running") {
         lastStableRef.current = {
           threadKey: laneThreadKey,
@@ -330,11 +335,8 @@ export function ChatCanvas({
           centerX: readLaneCenterX(element),
         };
       }
-      panelSlidingRef.current = false;
-      chatColumn?.removeAttribute("data-panel-sliding");
-      chatColumn?.removeAttribute("data-glass-pause");
       for (const animation of animations) animation.cancel();
-      for (const target of targets) target.style.willChange = "";
+      if (interrupted) finish();
     };
   }, [chatColumn, laneThreadKey, panelAnimationDurationMs, panelAnimationsActive, rightPanelOpen]);
   const model = resolveChatCanvasModel({
@@ -387,7 +389,7 @@ export function ChatCanvas({
           } as CSSProperties
         }
       >
-        {chatColumn
+        {backdropHost
           ? createPortal(
               // In the column, ahead of the header: liquid glass orders its picture per parent,
               // and would otherwise paint this over the header or leave it out above the canvas.
@@ -409,7 +411,7 @@ export function ChatCanvas({
                 <div />
                 <div />
               </div>,
-              chatColumn,
+              backdropHost,
             )
           : null}
         <div

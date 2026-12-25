@@ -94,7 +94,6 @@ interface ButtonProps extends useRender.ComponentProps<"button"> {
   size?: ButtonSize;
 }
 
-/** Inside it, a button is a liquid glass button, as the `glass` variant is: a dialog's footer. */
 const GlassButtons = createContext(false);
 
 /** Glass tinted with the button's own colour; any other variant is clear glass. */

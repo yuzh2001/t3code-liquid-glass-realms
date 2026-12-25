@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { GlassCard } from "../liquid-glass/glass-card";
+import { followGlass } from "../liquid-glass/glass-layer";
 import { ScrollArea } from "../ui/scroll-area";
 import { cn } from "../../lib/utils";
 import { Popover, PopoverPopup, PopoverCreateHandle } from "../ui/popover";
@@ -175,6 +176,14 @@ export function ThreadDetailsCard({
       ownerWindow.clearTimeout(timer);
     };
   }, [inlineOpen, inlineElement, inlineState.mountedThreadKey, ownerWindow, threadKey]);
+  // The docked card's glass is static, and the card moves without resizing: it slides in and
+  // out, the find bar pushes it down (and back up without a transition), and a narrowing canvas
+  // pushes it sideways. Each move is followed, or the glass keeps the page it read before.
+  const dockedAt = placement ? `${placement.x}:${placement.y}:${inlineOpen}` : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the glass engine the docked card is moving
+  useLayoutEffect(() => {
+    if (inlineElement && dockedAt !== null) followGlass(inlineElement);
+  }, [inlineElement, dockedAt]);
   // Re-measures when the density or measurement key changes, so each density's
   // height is measured once it renders.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the card's DOM height via ResizeObserver and reports it to the canvas
@@ -183,7 +192,14 @@ export function ThreadDetailsCard({
     if (!element || density === "essential") return;
     const measure = () => {
       const frame = element.closest<HTMLElement>("[data-thread-details-card]");
-      const next = element.offsetHeight + (frame ? frame.offsetHeight - frame.clientHeight : 0);
+      // Density and preview clearance use the destination height, even while a
+      // section's frame is still catching up with its content.
+      let next = element.offsetHeight + (frame ? frame.offsetHeight - frame.clientHeight : 0);
+      for (const content of element.querySelectorAll<HTMLElement>(
+        "[data-thread-details-unit] > div",
+      )) {
+        next += content.offsetHeight - content.parentElement!.clientHeight;
+      }
       // PR and issue lists, servers, repositories, tasks, lineage, side chats and automations scroll as they grow.
       // Counting them toward density would hide the section and workspace controls when the user asks to see more.
       const lists = element.querySelectorAll<HTMLElement>(
@@ -224,9 +240,6 @@ export function ThreadDetailsCard({
   ]);
   const card = (
     <GlassCard
-      // `live` only as a popover, over the chat that may stream beneath it; docked, only the
-      // background lies behind the card, so its glass is read once and kept.
-      live={mode === "popover"}
       // Docked, it sits in the gutter the chat keeps clear of it: nothing scrolls behind it.
       still={mode === "inline"}
       className={cn(
@@ -318,11 +331,11 @@ export function ThreadDetailsCard({
         }}
         anchor={anchor}
         align="end"
-        // Account for the find panel's 8px card padding.
+        // Account for the panel popup's 8px padding around the card.
         alignOffset={THREAD_DETAILS_CARD_GAP - 8}
         collisionAvoidance={{ side: "shift", align: "shift", fallbackAxisSide: "none" }}
         side="bottom"
-        sideOffset={topInset}
+        sideOffset={topInset - 8}
         variant="panel-slide"
         padding="none"
       >

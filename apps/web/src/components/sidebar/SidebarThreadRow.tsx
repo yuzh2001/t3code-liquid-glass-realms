@@ -172,6 +172,11 @@ import { useOwnerWindow } from "~/lib/ownerWindow";
 import { visibleClock } from "~/lib/visibleClock";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
+import {
+  PinnedThreadIcon,
+  pinnedThreadSurfaceClassName,
+  usePinnedThreadStyle,
+} from "./pinnedThreadStyle";
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
 // status and auth on every provider; leaving those out keeps each
@@ -1135,13 +1140,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     props.wokeAt,
     gt,
   );
-  const shouldRecede = shouldRecedeThreadListRow({
-    status,
-    isUnread,
-    isWoke,
-    isActive: props.isActive,
-    isSelected,
-  });
+  const pinStyle = usePinnedThreadStyle(threadKey, props.isPinned);
+  // A highlighted pin reads at full strength.
+  const shouldRecede =
+    !pinStyle.highlight &&
+    shouldRecedeThreadListRow({
+      status,
+      isUnread,
+      isWoke,
+      isActive: props.isActive,
+      isSelected,
+    });
   const isWokeStatus = topStatus?.icon === "woke";
 
   const branchMismatch = resolveLocalCheckoutBranchMismatch({
@@ -1314,7 +1323,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const groupTint =
     variant === "outline" && props.dragInGroup == null ? props.groupTint : undefined;
   const rowSurfaceClassName = cn(
-    "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+    "group/sidebar-row relative w-full cursor-pointer overflow-hidden text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     variantAction === "unsettle" &&
       !props.isActive &&
       "[&:not(:hover):not(:focus-within)_*:not(.live-activity-focus_*)]:text-secondary-label",
@@ -1328,13 +1337,18 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               "text-sidebar-foreground",
             )
           : shouldRecede
-            ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
-            : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
+            ? "text-sidebar-muted-foreground/75 hover:bg-foreground/8 hover:text-sidebar-foreground"
+            : "bg-transparent text-sidebar-foreground hover:bg-foreground/8",
+    pinStyle.highlight &&
+      !props.isActive &&
+      !isSelected &&
+      props.sweepAction === null &&
+      pinnedThreadSurfaceClassName,
     shouldRecede &&
       (status === "preparing" || status === "working") &&
       "opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none",
     isFileDragOver && "ring-1 ring-inset ring-primary/70",
-    isFileDragOver && !props.isActive && !isSelected && "bg-sidebar-row-hover",
+    isFileDragOver && !props.isActive && !isSelected && "bg-foreground/8",
     props.sortable?.isDragging &&
       "bg-sidebar bg-linear-to-b from-sidebar-row-active to-sidebar-row-active text-sidebar-foreground opacity-100 shadow-lg",
   );
@@ -1572,18 +1586,31 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   );
   // Components are created here rather than in itemNode, where the compiler cannot cache them:
   // a fresh element would re-render each one whenever the row does.
-  const projectFavicon = props.project ? (
-    <ProjectFavicon
-      project={props.project}
-      fallbackProjects={projectIconFallbacks}
-      className={cn(
-        "size-4 shrink-0",
-        variant === "outline" &&
-          variantAction === "unsettle" &&
-          `transition-opacity ${DIMMED_PROJECT_ICON_CLASS_NAME}`,
-      )}
-    />
-  ) : null;
+  const projectFavicon =
+    props.project || pinStyle.icon ? (
+      <PinnedThreadIcon
+        icon={pinStyle.icon}
+        thread={thread}
+        project={props.project}
+        fallbackProjects={projectIconFallbacks}
+        className={cn(
+          "size-4 shrink-0",
+          variant === "outline" &&
+            variantAction === "unsettle" &&
+            `transition-opacity ${DIMMED_PROJECT_ICON_CLASS_NAME}`,
+        )}
+      />
+    ) : null;
+  const largeIcon =
+    pinStyle.largeIcon && (props.project || pinStyle.icon) ? (
+      <PinnedThreadIcon
+        icon={pinStyle.icon}
+        thread={thread}
+        project={props.project}
+        fallbackProjects={projectIconFallbacks}
+        className="size-8 shrink-0"
+      />
+    ) : null;
   const compactEnvironment =
     props.environmentLabel === null ? null : (
       <SharedTooltipTrigger
@@ -1663,7 +1690,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
       case "projectIcon":
-        return projectFavicon;
+        // The large icon stands beside the lines instead.
+        return largeIcon === null ? projectFavicon : null;
       case "projectName":
         return props.projectDisplayName ? (
           <span
@@ -1893,6 +1921,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     const outline = variant === "outline";
     const multiline = variant === "folder-multiline" || outline;
     const inFolder = variant === "folder" || multiline;
+    // Only a row with its second line has the height for the large icon.
+    const sideIcon = multiline && metaLine !== null ? largeIcon : null;
     const compactVirtualFolder = props.inVirtualFolder === true && inFolder && !outline;
     const virtualFolderDotClass = compactVirtualFolder
       ? status === "approval" ||
@@ -1999,6 +2029,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               aria-busy={isRegeneratingTitle || undefined}
               className={cn(
                 rowSurfaceClassName,
+                "rounded-md",
                 outline && skipOffscreenClassName,
                 multiline
                   ? "flex flex-col justify-center px-2.5 py-1.5"
@@ -2007,6 +2038,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
                 outline ? "ps-3" : inFolder && !compactVirtualFolder && "ps-9",
+                sideIcon !== null && "ps-13.5",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -2018,6 +2050,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             />
           }
         >
+          {sideIcon !== null ? (
+            <span className="absolute start-3 top-1/2 flex -translate-y-1/2">{sideIcon}</span>
+          ) : null}
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
             {inFolder || !shows("projectIcon") ? null : (
@@ -2028,16 +2063,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     DIMMED_PROJECT_ICON_CLASS_NAME,
                 )}
               >
-                {props.project ? (
-                  <ProjectFavicon
-                    project={props.project}
-                    fallbackProjects={projectIconFallbacks}
-                    className="size-4"
-                  />
-                ) : null}
+                {projectFavicon}
               </span>
             )}
-            {outline && shows("projectIcon") ? projectFavicon : null}
+            {/* A folder row has no icon of its own; a chosen one still shows. */}
+            {sideIcon === null &&
+            ((outline && shows("projectIcon")) || (inFolder && pinStyle.icon !== null))
+              ? projectFavicon
+              : null}
             {virtualFolderDotClass ? (
               <span
                 aria-hidden
@@ -2212,6 +2245,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     );
   }
 
+  const cardSideIcon = middleFolds && bottomFolds ? null : largeIcon;
+  // A chosen icon still shows when the arranged layout has no place for the project icon.
+  const layoutHasIcon = (["top", "middle", "bottom"] as const).some((line) =>
+    props.layout[line].some((token) => token.id === "projectIcon"),
+  );
+
   return (
     <li
       data-thread-item={threadKey}
@@ -2243,7 +2282,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             data-drop-target={isFileDragOver || undefined}
             data-testid="sidebar-row-card"
             aria-busy={isRegeneratingTitle || undefined}
-            className={rowSurfaceClassName}
+            className={cn(rowSurfaceClassName, "rounded-thread-card [corner-shape:squircle]")}
             onClick={handleClick}
             onPointerEnter={intentPrefetch.onPointerEnter}
             onPointerLeave={intentPrefetch.onPointerLeave}
@@ -2260,9 +2299,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           className={cn(
             "relative z-10 px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
             titleGrows ? "min-h-(--sidebar-card-height)" : "h-(--sidebar-card-height)",
+            cardSideIcon !== null && "ps-13.5",
           )}
           style={{ "--sidebar-card-height": cardHeight } as CSSProperties}
         >
+          {cardSideIcon !== null ? (
+            <span className="absolute start-3 top-1/2 flex -translate-y-1/2">{cardSideIcon}</span>
+          ) : null}
           <div
             className={cn(
               "flex min-w-0 gap-1.5",
@@ -2278,6 +2321,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               )}
             >
               {draftIndicator}
+              {cardSideIcon === null &&
+              (largeIcon !== null || (!layoutHasIcon && pinStyle.icon !== null))
+                ? projectFavicon
+                : null}
               {renderLine("top", topTokens.slice(0, leadingTopTokens))}
               {/* Left of the status slot, the pin would slide when hover swaps the
                   label for the wider row controls. */}
@@ -2501,6 +2548,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
     threadId: thread.id,
   });
   const terminalStatus = terminalStatusFromRunningIds(runningTerminalIds, messages);
+  const pinStyle = usePinnedThreadStyle(scopedThreadKey(threadRef), thread.pinnedAt != null);
   const [isFileDragOver, setIsFileDragOver] = useState(false);
   const onFileDropThreads = props.onFileDropThreads;
   const fileDropHandlers = makeWorkspaceFileDropHandlers({
@@ -2566,7 +2614,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
               );
             }}
             className={cn(
-              "group/sidebar-row flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1 text-left text-sm outline-none",
+              "group/sidebar-row relative flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1 text-left text-sm outline-none",
               props.isHighlighted || props.isRouteActive
                 ? "bg-sidebar-row-active text-sidebar-foreground"
                 : "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
@@ -2574,18 +2622,25 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
               props.isKeyboardHighlighted && "ring-2 ring-inset ring-ring",
               props.isHighlighted &&
                 "forced-colors:outline-solid forced-colors:outline-2 forced-colors:-outline-offset-2",
+              pinStyle.highlight &&
+                !props.isHighlighted &&
+                !props.isRouteActive &&
+                pinnedThreadSurfaceClassName,
               isFileDragOver && "ring-1 ring-inset ring-primary/70",
               isFileDragOver && !props.isRouteActive && "bg-sidebar-row-hover",
             )}
           />
         }
       >
-        {props.project ? (
-          <ProjectFavicon
+        {props.project || pinStyle.icon ? (
+          <PinnedThreadIcon
+            icon={pinStyle.icon}
+            thread={thread}
             project={props.project}
             fallbackProjects={projectIconFallbacks}
             className={cn(
               "size-4 shrink-0 transition-opacity",
+              pinStyle.largeIcon && props.searchMatch && "size-8",
               props.isSettled &&
                 !props.isRouteActive &&
                 !props.isHighlighted &&

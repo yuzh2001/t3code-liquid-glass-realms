@@ -19,14 +19,37 @@ const NumberSchema = Schema.Number;
 
 export const WALLPAPER_MAX_BYTES = 16 * 1024 * 1024;
 
-/** The sliders under the wallpaper: dim and blur cover the whole window, chat ones the conversation. */
+/**
+ * The sliders under the wallpaper: dim and blur cover the whole window, chat ones the
+ * conversation, sidebar blur the left sidebar, chat headers and right panel.
+ */
 export const WALLPAPER_LOOK = {
-  dim: { key: "t3code:wallpaper-dim", max: 90, fallback: 40, unit: "%" },
+  dim: { key: "t3code:wallpaper-dim", max: 90, fallback: 20, unit: "%" },
   blur: { key: "t3code:wallpaper-blur", max: 40, fallback: 0, unit: "px" },
-  chatBlur: { key: "t3code:wallpaper-chat-blur", max: 40, fallback: 20, unit: "px" },
-  chatTint: { key: "t3code:wallpaper-chat-tint", max: 90, fallback: 30, unit: "%" },
+  chatBlur: { key: "t3code:wallpaper-chat-blur", max: 40, fallback: 24, unit: "px" },
+  chatTint: { key: "t3code:wallpaper-chat-tint", max: 90, fallback: 60, unit: "%" },
+  sidebarBlur: { key: "t3code:wallpaper-sidebar-blur", max: 40, fallback: 8, unit: "px" },
 } as const;
 export type WallpaperLook = keyof typeof WALLPAPER_LOOK;
+
+/** Where the chat backdrop's blur and tint go: a band behind the conversation, or a card per turn. */
+export type ChatSurface = "lane" | "turn";
+export const DEFAULT_CHAT_SURFACE: ChatSurface = "turn";
+const CHAT_SURFACE_KEY = "t3code:wallpaper-chat-surface";
+const ChatSurfaceSchema = Schema.Literals(["lane", "turn"]);
+
+export function useChatSurface() {
+  return useLocalStorage(CHAT_SURFACE_KEY, DEFAULT_CHAT_SURFACE, ChatSurfaceSchema);
+}
+
+const PANEL_READABILITY_KEY = "t3code:wallpaper-panel-readability";
+const PanelReadabilitySchema = Schema.Literals(["clear", "balanced", "high"]);
+export type PanelReadability = typeof PanelReadabilitySchema.Type;
+export const DEFAULT_PANEL_READABILITY: PanelReadability = "high";
+
+export function usePanelReadability() {
+  return useLocalStorage(PANEL_READABILITY_KEY, DEFAULT_PANEL_READABILITY, PanelReadabilitySchema);
+}
 
 function withStore<A>(
   mode: IDBTransactionMode,
@@ -135,6 +158,23 @@ export function startWallpaper() {
       filter(Math.sqrt(chatBlur ** 2 - soft ** 2)),
     );
     root.style.setProperty("--app-wallpaper-chat-tint", `${readLook("chatTint")}%`);
+    const headerBlur = Math.max(blur, readLook("sidebarBlur"));
+    root.style.setProperty("--app-wallpaper-header-blur", `${headerBlur}px`);
+    const sidebarBlur = Math.sqrt(headerBlur ** 2 - blur ** 2);
+    root.style.setProperty("--app-wallpaper-sidebar-filter", filter(sidebarBlur));
+    root.toggleAttribute("data-wallpaper-sidebar", sidebarBlur > 0);
+    root.style.setProperty("--app-wallpaper-chat-card-filter", filter(chatBlur));
+    root.style.setProperty("--app-wallpaper-actions-filter", filter(Math.min(chatBlur, 5)));
+    root.dataset.chatSurface = readLocalStorageValue(
+      CHAT_SURFACE_KEY,
+      DEFAULT_CHAT_SURFACE,
+      ChatSurfaceSchema,
+    );
+    root.dataset.panelReadability = readLocalStorageValue(
+      PANEL_READABILITY_KEY,
+      DEFAULT_PANEL_READABILITY,
+      PanelReadabilitySchema,
+    );
     // A layer that would change nothing is not drawn: liquid glass repaints each one it meets.
     root.dataset.wallpaperChat = chatBlur > 0 ? "blur" : readLook("chatTint") > 0 ? "tint" : "off";
   };
@@ -144,6 +184,8 @@ export function startWallpaper() {
   const stops = [
     subscribeLocalStorageKey(REVISION_KEY, () => void loadImage()),
     ...Object.values(WALLPAPER_LOOK).map(({ key }) => subscribeLocalStorageKey(key, applyLook)),
+    subscribeLocalStorageKey(CHAT_SURFACE_KEY, applyLook),
+    subscribeLocalStorageKey(PANEL_READABILITY_KEY, applyLook),
   ];
   return () => {
     for (const stop of stops) stop();

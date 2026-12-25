@@ -20,8 +20,13 @@ This project stands on the shoulders of two awesome community custom frontends (
 ## What's Included
 
 ### 1. From Upstreams
-- **Liquid Glass UI**: translucent glass surfaces, glass button groups, capsule search/input fields, gliding selection thumb (`GlideThumb`), compact/expandable model & effort picker, and frosted overlays.
-- **Realms & Virtual Folders**: group projects into named Realms, nest projects and threads inside custom Virtual Folders, drag-and-drop reordering, and local device persistence (`Settings → Labs`).
+- **Liquid Glass UI** (synced through PR #77): translucent glass surfaces, WebGL liquid glass capture optimization during scrolling/streaming, turn backdrop cards over wallpaper, chat header blur fade, right-panel wallpaper readability presets, animated Thread Details height transitions, grouped glass chat actions, inline effort indicators, `GlideThumb` selection thumb, live context menu glass, and dark graphite palette.
+- **Realms & Virtual Folders + G3Code Labs** (synced through `main` Dec 18, excluding external Markdown Studio tarball):
+  - Named Realms & Virtual Folders tree with local device persistence (`Settings → Labs`).
+  - **Conversation Resources Bubble**: quick-access bubble for files, HTML renders, and saved links attached to a thread (`Settings → Labs`).
+  - **Highlighted Pinned Threads & Custom Icons**: highlight pinned rows and assign custom icons per pinned thread (`Settings → Labs`).
+  - **Project Instructions for New Threads**: per-project or global instructions automatically attached to the first message of new threads (`Settings → Labs` / `Projects`).
+  - **Pinned Integrated Browser Tabs**: pin right-panel browser tabs so they reopen automatically after restarts.
 - **Speed & Cache Stats**: per-thread generation speed (`tok/s`) and prompt-cache hit percentage under **Thread details → Context** (Claude, Codex, OpenCode, Antigravity).
 - **Latest T3 Code (`v0.1.18-nightly.20261225.6774`)**: includes all recent upstream features such as built-in GitHub Copilot, Live tool calls, HTML preview text citations & side chats, cross-environment settings/access controls, direct LAN/Tailscale connections, and worktree storage cleanup.
 

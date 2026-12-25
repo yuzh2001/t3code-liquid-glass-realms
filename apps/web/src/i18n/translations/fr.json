@@ -40904,5 +40904,210 @@
   "1a3ffadb35b24572": "Drop here to move to root",
   "dec51f78b45adbb6": "No active threads right now.",
   "ae4ea6adee0a9045": "Project default",
-  "6258ea08f3562fb7": "Désactivé tant que Virtual Folders est activé."
+  "6258ea08f3562fb7": "Désactivé tant que Virtual Folders est activé.",
+  "f10aa55a563e2dc2": "Actions du message",
+  "30acc752519ca54c": "Envoyer maintenant",
+  "64986243b886be38": "Menu système",
+  "a95552cd507bc11a": "T3 Code (par défaut)",
+  "84f36e855a325b37": "Les agents de T3 Code ne chargeront plus ce serveur. La configuration d’origine est conservée. Vous pouvez le réactiver dans « Trouvés dans vos agents ».",
+  "1982fcdabf3508e7": "T3 Code vous déconnecte sauf si une autre configuration utilise cette connexion.",
+  "36792f43f1d32d22": "Bande",
+  "ac748af58ab3d56f": "Cartes par tour (par défaut)",
+  "c564d6df2bbe7836": "Lisibilité de la barre latérale droite",
+  "883d6bed1d8d6869": "Translucide",
+  "a2f67ce003e15be9": "Équilibrée",
+  "a1c8081a9bf76d2a": "Lisibilité élevée",
+  "d29594aac43c02f9": "Choisissez la visibilité du fond d’écran derrière le Markdown, l’arborescence des fichiers, les éléments liés, les pull requests et les tickets.",
+  "d8e8a036e3b959cc": "Rétablir la lisibilité par défaut de la barre latérale droite",
+  "140aef7da550902d": "Cartes par tour",
+  "ebf587a5b3692bf7": "Arrière-plan du chat",
+  "5956db938ea63cb4": "Floute et teinte le fond d’écran dans une bande derrière la conversation, ou dans une carte derrière chaque tour de l’agent.",
+  "3376b310adda5eb8": "Réinitialiser l’arrière-plan du chat",
+  "49e0ea028438edc4": "Atténue davantage le fond d’écran derrière la conversation.",
+  "c1d1b3674b27e427": "Floute le fond d’écran derrière la conversation au moins de cette valeur.",
+  "36c83997c92842b2": "Flou de la barre latérale",
+  "865e403e03762ace": "Définissez le flou minimal du fond d’écran pour la barre latérale gauche, les en-têtes de discussion et le panneau droit. Les messages des discussions latérales et des fils de sous-agents utilisent les réglages de l’arrière-plan du chat.",
+  "0d7986e5be66827d": "Réinitialiser le flou de la barre latérale",
+  "e290656c71b13d71": "chat arrière-plan teinte bande tour cartes conversation lisibilité",
+  "4a49b2c17687be0e": "panneau droit translucide équilibré lisibilité élevée",
+  "6a1d62b29c4562f0": "Les fonctionnalités Labs ne sont pas stables",
+  "d35a2f7b216acf35": "Tout ce qui se trouve dans Labs est encore en cours de développement. Ces fonctionnalités peuvent changer, cesser de fonctionner ou disparaître à chaque mise à jour, et certaines agissent sur vos fils et vos machines.",
+  "66825eec862c9c1c": "N’activez que ce que vous voulez essayer. Vous pourrez les désactiver ici plus tard.",
+  "454bb336dd9f898e": "Retour",
+  "0cba1f5dd57f69fe": "J’ai compris",
+  "7fb7ec3e37bcad13": "Impossible d’enregistrer. Réessayez.",
+  "29dfa69d3726c0cd": "Notifier l'agent à chaque annotation",
+  "2bb0ed2b40e832c6": "Disponible une fois le fil démarré.",
+  "32dff63f15d009d0": "L'agent n'a pas pu être notifié.",
+  "450d3264616969f4": "Le Studio n'a pas pu ouvrir ce fichier. Utilisez la source ou la vue rendue.",
+  "1f972d2749ffd484": "Ouvrir dans le Studio",
+  "2b62776702cb1cb7": "Modifier dans le Studio",
+  "a0af742afe711db6": "Commenter seulement dans le Studio",
+  "1aa8bc52c11eca4c": "1 dossier",
+  "318f5d8cd973a820": [
+    [
+      "count"
+    ],
+    " dossiers"
+  ],
+  "8aba1d6ddb804f45": "1 projet",
+  "c1231b32f9415bee": [
+    [
+      "count"
+    ],
+    " projets"
+  ],
+  "20e0f975bb4a23a9": [
+    [
+      "realm"
+    ],
+    " · Dossiers virtuels"
+  ],
+  "8c8f99b8c1793982": "Projets sans espace",
+  "04bd2b8eb49390e2": "Développeur",
+  "27e05dee1e2dfe02": "Manager",
+  "0c1b13df37118315": "Scientifique",
+  "4d24372133b6b272": "Designer",
+  "4c33a8d9d3b9fafd": "Détective",
+  "d3d1290e00917e10": "Enseignant",
+  "97219743b16c3705": "Étudiant",
+  "9a0aa6ea7c5190bd": "Juge",
+  "626320ebc7330161": "Médecin",
+  "2b2425e144eb8f7b": "Mécanicien",
+  "a2434a8f3dc5a6f2": "Ouvrier du bâtiment",
+  "e56c9a285d62802a": "Ouvrier d’usine",
+  "9f785ff5a280eee4": "Cuisinier",
+  "62dfba12aed70f74": "Agriculteur",
+  "b0437dc2c9754781": "Pilote",
+  "2d364595be700d73": "Astronaute",
+  "f3f03bb8643fc8ac": "Pompier",
+  "73315d02517526d5": "Policier",
+  "851a1d249dc28019": "Garde",
+  "994bf2279ec9db73": "Majordome",
+  "eb84ea907e98a908": "Chanteur",
+  "bc982055987326e3": "Jongleur",
+  "095480387c116729": "Magicien",
+  "f0230fffe6983147": "Super-héros",
+  "567a78c0fdc0cadc": "Ninja",
+  "0695cc596867299d": "Monarque",
+  "0f963725ef08194d": "Personne",
+  "fb48321df8adfea2": "Équipe",
+  "63d261a478a308cb": "Choisir l’icône du fil",
+  "1f794ecb25f6a18f": "Changer l’icône…",
+  "a3b00be42bb997cd": "Réinitialiser l’icône",
+  "2a8613f32c2a7bd5": "Déplacer vers un espace",
+  "a471e52012f00986": "Instructions du projet",
+  "7d98c7790799b5b3": "Cette ressource n’est pas disponible.",
+  "da0c5dae0e698206": "Saisissez une adresse web.",
+  "b4ad44e0fd81b5b8": "Retirer le lien",
+  "4e8b022ae39996c4": "Ressources de la conversation",
+  "7c64844980a41356": "Rien n’est encore attaché à cette conversation.",
+  "0ea2f9b654cd53a0": "Lien à attacher",
+  "8ec2d7086898e9cd": "Désactivez d’abord les dossiers virtuels de projets.",
+  "6b68e26fb117388c": "Met en valeur les fils épinglés dans la barre latérale et donne à chacun sa propre icône, depuis son menu clic droit. Conservé sur cet appareil.",
+  "855f5b5cd91f2252": "Personnaliser les fils épinglés",
+  "2c99361520f3901b": "Affiche l’icône d’un fil épinglé en plus grand, sur les lignes de deux lignes ou plus.",
+  "5e45fa929a27dcf0": "Icône plus grande",
+  "d2c786d4e6d3b4b6": "Envoyez vos propres instructions avec le premier message des nouveaux fils. Rédigez-les sur la page Projets.",
+  "f8ade1b4c28930f7": "Affiche tout ce qui est attaché à une conversation, liens compris, dans une bulle au-dessus.",
+  "9456a44bf8ae33f2": "Ouvre les fichiers Markdown dans le Markdown OKF-Schema Studio, à côté de la source et de la vue rendue. Expérimental, validé uniquement dans l'application de bureau.",
+  "08e4624fe3de08c0": "Markdown Studio",
+  "edb1382f1cac6184": "Barre latérale classique",
+  "21ab62a97d9841df": [
+    "Espaces + ",
+    [
+      "layout"
+    ]
+  ],
+  "f2aaa02b3a52ed65": "Désactivez d’abord la barre latérale classique et les groupes de fils.",
+  "870c9828365826dd": "Désactivez d’abord la barre latérale classique.",
+  "cf50fa8656d849e4": "Désactivez d’abord les groupes de fils.",
+  "05c61d72925e3ef7": "Désactivé tant que la barre latérale classique et les groupes de fils sont activés.",
+  "e770aabb9bf9d8cb": "Désactivé tant que la barre latérale classique est activée.",
+  "4545794a704760bb": "Désactivé tant que les groupes de fils sont activés.",
+  "4875fc2f251d2365": "Organisez projets et fils actifs dans des dossiers virtuels imbriqués, au-dessus de la vue standard À traiter, En cours, Reportés et Clos. Exclusif avec la barre latérale classique et les groupes de fils.",
+  "b75158758b793f21": "Affiche les fils épinglés en haut de leur projet dans les dossiers virtuels, au lieu d’une section Épinglés au-dessus.",
+  "f70ea8d39a364dbe": "Fils épinglés dans leurs dossiers",
+  "937eadd6f3498cc1": "Espace :",
+  "5cd1f8ce80a2244d": "Version 2",
+  "008e84e3aee17469": "Changez d’espace en haut, parcourez les dossiers virtuels imbriqués au milieu, et triez l’état des fils en direct dans le volet À traiter ancré en bas.",
+  "05080b5431ee51fb": "Regroupez tous vos projets dans des dossiers virtuels imbriqués, avec icônes et couleurs, compteurs d’état récursifs, glisser-déposer et volets redimensionnables.",
+  "c86997583ef0413b": "Regroupe les fils actifs dans des dossiers de projet repliables, avec les fils épinglés en haut et les étagères Reportés et Clos en dessous.",
+  "0195a835d51951d9": "Garde les fils liés ensemble dans des groupes de fils repliables, à travers projets et machines.",
+  "7a0a08189cbceea5": "Barre latérale T3 Code par défaut, avec les fils épinglés, actifs et clos de tous les projets. Activez une option ci-dessous pour voir sa disposition.",
+  "a4561ea0ac3eaef4": "Glissez des projets, fils ou dossiers pour les réorganiser, ou faites un clic droit pour personnaliser icônes et couleurs.",
+  "11239220a3aab9f8": "Des teintes pastel mettent en valeur les dossiers colorés et les groupes de fils.",
+  "89e97f6ce9412b22": "Autres projets",
+  "12fbb381b056b110": "bêta fils épinglés mise en valeur icône emoji rôle barre latérale",
+  "620a2a68d1379a16": "bêta fils épinglés grande icône",
+  "6d96b34103698b04": "bêta instructions prompt premier message nouveaux fils langue",
+  "e7ba67a775f78f1f": "bêta pièces jointes liens fichiers pages bulle ressources",
+  "268a26d6c34240f3": "bêta markdown studio éditeur okf schéma diagrammes commentaires",
+  "49f372e5f730e479": "bêta fils épinglés en haut dossiers virtuels ordre projets",
+  "e7b35e5e8f9292f5": "Instructions pour tous les projets",
+  "349f449907d99855": "Premier message des nouveaux fils",
+  "dc30e6c70a38a564": "Envoyées à l’agent après les instructions pour tous les projets. Conservées sur cet appareil, jamais dans le dépôt.",
+  "e50ad85521fb98ec": "Envoyées à l’agent avec le premier message de chaque fil que vous démarrez ici, par exemple la langue à utiliser. Conservées sur cet appareil, jamais dans le dépôt.",
+  "5d33941ae51be2bb": "Réponds-moi en français. Écris le code et les documents en anglais.",
+  "a9106c6d3bb84d74": "Accueil G3code",
+  "c4d43c4822768402": "Racine (sans parent)",
+  "f146ea5d2b76de99": "Dossier parent",
+  "428548768d9be734": "Racine (sans parent)",
+  "4f0cc0b101702b1c": [
+    [
+      "count"
+    ],
+    " en attente de réponse"
+  ],
+  "13540218591f694b": [
+    [
+      "count"
+    ],
+    " non lus"
+  ],
+  "3dddf57cdb0dbce3": [
+    [
+      "count"
+    ],
+    " non lus / prêts"
+  ],
+  "42f6694da6d025b2": [
+    [
+      "total"
+    ],
+    " projets · ",
+    [
+      "active"
+    ],
+    " actifs · ",
+    [
+      "threads"
+    ],
+    " fils ouverts"
+  ],
+  "99505acafc201a73": [
+    "Autres espaces : ",
+    [
+      "count"
+    ],
+    " actifs"
+  ],
+  "85db7bff762f97b1": "Afficher l’activité À traiter et les notifications de tous les espaces",
+  "2498d49b75491ff8": "Aller au premier fil bloqué",
+  "bce115df48fd148f": "Retirer de cet espace",
+  "38a65ba3a974a3df": "Ajouter un dossier virtuel…",
+  "5dc28f29f1023838": "Limite de dossiers atteinte",
+  "ee7d9d342ec7fdb4": "Supprime un dossier avant d’en ajouter un autre.",
+  "49c68c87d17ad20a": "Projets sans espace",
+  "8d362b7072eae4ed": "Tous les espaces",
+  "91a1fb9f12d2524e": "Haut",
+  "b1910695a51500e3": "Aucun espace",
+  "731a648ec30bfb56": "Changer l’icône et la couleur…",
+  "c53c89de670cd82a": "Ajouter un nouvel espace…",
+  "6d578344206f88ad": "Réponse requise",
+  "05898f3af596d5b5": "Terminés",
+  "97d8394828307722": "Limite de realms atteinte",
+  "4e9ce0777a3a771e": "Supprime un realm avant d’en ajouter un autre.",
+  "b3b87fb870e58948": "Désépingler",
+  "347d2c7a8a8bd3ec": "Épingler (se rouvre après un redémarrage)"
 }

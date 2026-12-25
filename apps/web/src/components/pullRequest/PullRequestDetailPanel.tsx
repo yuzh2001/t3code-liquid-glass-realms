@@ -2352,7 +2352,7 @@ export function PullRequestDetailPanel({
         className="border-b border-border/60"
       />
       <div
-        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden panel-reading"
         onScrollCapture={(event) => {
           const scroller = scrollerByTab.current[tab];
           if (event.target !== scroller || scroller === null || scroller === undefined) return;

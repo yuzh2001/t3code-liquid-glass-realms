@@ -33,6 +33,7 @@ import { IssueGlyph } from "../issue/issuePresentation";
 import { getConfiguredPreviewUrls } from "../preview/previewEmptyStateLogic";
 import { pullRequestPanelContext } from "../pullRequest/pullRequestDetail.logic";
 import { PullRequestDetailGhost } from "../pullRequest/PullRequestGhosts";
+import { IssueDetailGhost } from "../issue/IssueDetailGhost";
 import { PullRequestsUnavailableState } from "../pullRequest/PullRequestsUnavailableState";
 import { isOfficeDocumentSurface, keptDocumentSurfaceIds } from "./rightPanelKeptDocuments.logic";
 import {
@@ -290,7 +291,8 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
       );
     case "pull-request": {
       const pullRequest = props.pullRequest;
-      if (!pullRequest.capabilityKnown) return <PullRequestDetailGhost />;
+      const initialTab = surface.detailTab ?? "summary";
+      if (!pullRequest.capabilityKnown) return <PullRequestDetailGhost activeTab={initialTab} />;
       if (!pullRequest.supported) {
         return (
           <PullRequestsUnavailableState
@@ -300,7 +302,7 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
         );
       }
       return (
-        <Suspense fallback={null}>
+        <Suspense fallback={<PullRequestDetailGhost activeTab={initialTab} />}>
           <PullRequestDetailPanel
             getShortcutContext={props.getShortcutContext}
             shortcutsEnabled={visible && props.activeSurfaceId === surface.id}
@@ -326,7 +328,7 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
               repository: surface.repository,
               number: surface.number,
             }}
-            initialTab={surface.detailTab ?? "summary"}
+            initialTab={initialTab}
             revealUrl={surface.revealUrl}
             onRevealSettled={(revealUrl) => {
               useRightPanelStore
@@ -352,7 +354,7 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
       );
     }
     case "issue":
-      if (!props.pullRequest.capabilityKnown) return <PullRequestDetailGhost />;
+      if (!props.pullRequest.capabilityKnown) return <IssueDetailGhost />;
       if (!props.issuesSupported) {
         return (
           <PullRequestsUnavailableState
@@ -363,7 +365,7 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
         );
       }
       return (
-        <Suspense fallback={null}>
+        <Suspense fallback={<IssueDetailGhost />}>
           <IssueDetailPanel
             key={`${surface.environmentId ?? props.environmentId}:${surface.id}`}
             environmentId={
@@ -403,7 +405,7 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
       );
     case "pull-requests":
       return (
-        <Suspense fallback={null}>
+        <Suspense fallback={<div className="panel-reading flex-1" />}>
           <ThreadPullRequestsPanel threadRef={threadRef} />
         </Suspense>
       );

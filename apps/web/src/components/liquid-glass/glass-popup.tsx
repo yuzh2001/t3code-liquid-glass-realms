@@ -61,8 +61,8 @@
 
 import { Children, createContext, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react'
 
-import { drawAround, drawDom } from './dom-snapshot'
-import { watchLiveScene, type LiveWatcher } from './live-scene' // (t3code)
+import { captureRoot, drawAround, drawDom } from './dom-snapshot'
+import { watchGlassScroll, watchLiveScene, type LiveWatcher } from './live-scene' // (t3code)
 import { GLASS_CARD_FROST, GLASS_CARD_LINE, GLASS_CONTROL_LIGHT, GLASS_CONTROL_SHADOW } from '../../liquidGlassTheme' // (t3code) the app's one glass look
 import { GLASS_CARD_TINT, GLASS_TINT, GLOW, GLOW_SMALL, GOOEY, HANDED_ON, MENU, MORPH, MORPH_GLOW, MORPH_GLOW_SMALL, QUICK, SPRINGS, SQUIRCLE, TEMPO_CSS, clamp, getGlassEngine, lerp, mixRgb, rgbCss, smooth, stepSpring, surfaceColorOf, tempoOf, type GlassEngine, type GlassTempo, type GlassLens, type GlassView, type Rgb, type Spring } from './engine'
 import { GlassStyles, whenSettled, type GlassOptics } from './glass-layer'
@@ -224,6 +224,7 @@ ${[...RIDE, '--glass-list-lit'].map((name) => `@property ${name}{syntax:'*';inhe
 type Box = { L: number; T: number; W: number; H: number }
 type Edges = { left: number; top: number; right: number; bottom: number } // (t3code)
 type Page = {
+  scene?: LiveWatcher // (t3code)
   canvas: HTMLCanvasElement
   ctx: CanvasRenderingContext2D | null
   key: string
@@ -248,7 +249,7 @@ type Page = {
 const newPage = (): Page => ({ canvas: document.createElement('canvas'), ctx: null, key: '', at: 0, stale: true, fill: '', size: '', box: '', left: 0, top: 0, sx: 0, sy: 0, pinned: [], rigid: false, scrolled: false, timer: 0 })
 
 /** The shared physics and shape of one popup: the anchor's canvas and the surface's both draw it. */
-function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: GlassPopupFrom, live = false, clear = false) {
+function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: GlassPopupFrom, live: boolean | undefined, clear = false) {
   // The surface's glass: Card's, or a clear one (see CLEAR_CARD).
   const CARD_ = clear ? CLEAR_CARD : CARD
   /** Its own tempo (the `tempo` prop), if it has one; else the page's (see GlassTempo in engine.ts). */
@@ -269,7 +270,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
   let triggerPage: Page | null = null // (t3code)
   let panelView: GlassView | null = null
   // (t3code) GPU-driven resize between two layout sizes while open (avoids animating DOM width/height).
-  let resize: { from: Edges; cover: Edges; spring: Spring; omega: number; zeta: number } | null = null
+  let resize: { from: Edges; radius: number; exponent: number; cover: Edges; spring: Spring; omega: number; zeta: number } | null = null
 
   const open: Spring = { x: 0, v: 0 }
   const bridge: Spring = { x: 0, v: 0 }
@@ -463,6 +464,13 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     if (last[name] === value) return
     last[name] = value
     el.style.setProperty(name, value)
+  }
+  // (t3code) Scale would stretch the shadow's corners during a resize. Follow the glass bounds
+  // directly. CSS superellipse(k) uses the shader's exponent n = 2^k.
+  const placeShadow = (el: HTMLElement, top: number, right: number, bottom: number, left: number, r: number, n?: number) => {
+    write(el, 'inset', `${top.toFixed(1)}px ${right.toFixed(1)}px ${bottom.toFixed(1)}px ${left.toFixed(1)}px`)
+    write(el, 'border-radius', `${r.toFixed(1)}px`)
+    if (SQUIRCLE && n !== undefined) write(el, 'corner-shape', `superellipse(${Math.log2(n).toFixed(4)})`)
   }
   let listEl: HTMLElement | null = null
   const listOf = () => (listEl?.isConnected && content?.contains(listEl) ? listEl : (listEl = content?.querySelector<HTMLElement>(LIST) ?? null))
@@ -720,8 +728,9 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         hy = Math.max((rB - rT) / 2, 1)
         cx = (rL + rR) / 2
         cy = (rT + rB) / 2
-        r = Math.min(panelRadius, hx, hy)
-        n = 4
+        // (t3code) A resize can take over before the button has finished rounding into the card.
+        r = Math.min(lerp(resize.radius, panelRadius, clamp(p)), hx, hy)
+        n = lerp(resize.exponent, 4, clamp(p))
         zoomX = 1
         zoomY = 1
       } else {
@@ -956,13 +965,20 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       set(list, '--glass-soft', '', '')
       set(list, '--glass-clip', cut ? `inset(${top.toFixed(1)}px ${right.toFixed(1)}px ${bottom.toFixed(1)}px ${left.toFixed(1)}px round ${cr.toFixed(1)}px)` : '', '')
       const rider = content?.querySelector<HTMLElement>('[data-glass-resize-ride]') ?? null // (t3code)
-      if (rider) write(rider, 'transform', top > 0.5 ? `translate3d(0, ${top.toFixed(1)}px, 0)` : '')
+      if (rider) {
+        write(rider, 'transform', top > 0.5 ? `translate3d(0, ${top.toFixed(1)}px, 0)` : '')
+        // (t3code) The same offset as a variable, so a child can cancel the ride in the same frame.
+        write(rider, '--glass-resize-ride-y', top > 0.5 ? `${top.toFixed(1)}px` : '')
+      }
       return
     }
     if (!m || !l || !s.c || (Math.abs(open.x - 1) < 1e-3 && Math.abs(cross.x - 1) < 1e-3 && calm.x > 0.999 && drop.x > 0.9995)) {
       for (const name of RIDE) set(list, name, '', '')
       const rider = content?.querySelector<HTMLElement>('[data-glass-resize-ride]') ?? null // (t3code)
-      if (rider) write(rider, 'transform', '')
+      if (rider) {
+        write(rider, 'transform', '')
+        write(rider, '--glass-resize-ride-y', '')
+      }
       return
     }
     // While the glass is still round, the list's corners would stick out of it and be cut: the
@@ -990,8 +1006,17 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
   /** `card`: 0 draws the control's glass (the surface melted into it wears its own), 1 the surface alone. */
   /** (t3code) Where the control's tinting parts are drawn before they are blurred onto its picture. */
   let tintCanvas: HTMLCanvasElement | null = null
-  /** (t3code) What wakes the open surface's `live` picture (live-scene.ts); set while the surface is mounted. */
-  let panelLiveWatcher: LiveWatcher | null = null
+  // (t3code) A trigger can read its parent card while the panel reads a different
+  // stack in a portal. Each owns the dependencies of its most recent picture.
+  const watchPage = (view: GlassView, el: HTMLElement, e: GlassEngine) => live === false ? undefined : watchLiveScene(
+    () => [host, content],
+    () => {
+      view.repaint = true
+      e.wake()
+    },
+    () => [el],
+    live ? 'live' : 'auto',
+  )
   /** (t3code) Takes the control's picture again, for its tinting parts (set while the control is mounted). */
   let retint: (() => void) | null = null
   let retintTimer = 0
@@ -1055,9 +1080,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
           // Never re-read the page mid-flight: that would drop frames. Nor for its age while the
           // page scrolls and the glass rides along (as in GlassLayer): nothing behind it changes
           // then, and it takes one picture once the scroll has ended, in its turn.
-          // (t3code: `live` reads it again once the surface is still, as GlassLayer's `live` does: only
-          // while it is open and something behind it may have changed. A closed control is static glass.)
-          const aged = live && isOpen() ? !!panelLiveWatcher?.active(now) && now - page.at > 12 : now - page.at > 120
+          const aged = page.scene ? page.scene.shouldRead(now, page.at, own && triggerView?.scrollingUnder) : now - page.at > 120
           const carried = rides && page.scrolled
           page.scrolled = false
           const again = !!page.ctx && (page.stale || (key !== page.key && !rides) || (!moving && aged && !carried))
@@ -1098,8 +1121,8 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
             page.ctx.clearRect(0, 0, target.width, target.height)
             page.ctx.setTransform(back.getTransform())
             const found = { pinned: [] as Element[], touched: false, loose: false }
-            if (!own) panelLiveWatcher?.willPaint() // (t3code)
-            drawDom(page.ctx, document.body, {
+            drawDom(page.ctx, captureRoot(own ? host : content ?? host), {
+              scene: page.scene, // (t3code)
               origin: { left: box.L, top: box.T },
               region,
               keepBlurs: true, // (t3code) cleared above
@@ -1110,7 +1133,6 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
                 page.stale = true
                 repaint()
               },
-              onDynamic: own ? undefined : () => panelLiveWatcher?.markDynamic(), // (t3code)
               found,
             })
             page.pinned = found.pinned
@@ -1175,7 +1197,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
   const mirrorOf = (box: Box, height: number, own = false): NonNullable<GlassLens['reflection']> => ({ // (t3code) own: as `lensFor`'s
     height,
     paint: (around, reach) => {
-      drawAround(around, document.body, { left: box.L, top: box.T, width: box.W, height: box.H }, reach, {
+      drawAround(around, captureRoot(own ? host : content ?? host), { left: box.L, top: box.T, width: box.W, height: box.H }, reach, {
         skip: (el) => el === host || el === content || el.hasAttribute('data-glass-skip'),
         under: (own ? host : content ?? host) ?? undefined, // (t3code)
         keepBlurs: true, // (t3code) around canvas is cleared before each paint
@@ -1497,8 +1519,16 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         const snap = still || (now !== wasOpen && byKey)
         wasOpen = now
         // The popup first: the control's swell reads where it has got to.
+        const wasMoving = moving
         const morphing = advance(dt, snap)
-        return stepSwell(dt, snap) || morphing
+        // (t3code) A single change already requests a repaint. If the morph
+        // deferred that capture, flush it on the surface that stays visible.
+        if (wasMoving && !morphing) {
+          const settled = now ? panelView : view
+          if (settled) settled.repaint = true
+        }
+        page.scene?.setEnabled(view.visible && !now && !morphing)
+        return stepSwell(dt, snap) || morphing || !!page.scene?.active(undefined, true)
       },
       lens: (refresh) => {
         if (refresh) readColours()
@@ -1576,6 +1606,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         el.dataset.glassReady = ''
       },
       lost: () => {
+        page.scene?.stop()
         ready = false
         delete el.dataset.glassReady
         view.grow = 1
@@ -1584,6 +1615,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         release()
       },
     }
+    view.scene = page.scene = watchPage(view, el, e)
     triggerView = view
     const off = () => el.matches(":disabled, [aria-disabled='true']")
     const onDown = (ev: PointerEvent) => {
@@ -1675,7 +1707,8 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     el.addEventListener('pointercancel', onUp)
     el.addEventListener('pointerenter', onEnter)
     el.addEventListener('pointerleave', onLeave)
-    const io = new IntersectionObserver(([entry]) => {
+    const io = new IntersectionObserver((entries) => {
+      const entry = entries[entries.length - 1]
       // (t3code) Skip redundant dirty when visibility did not actually change.
       if (view.visible === entry.isIntersecting) return
       view.visible = entry.isIntersecting
@@ -1705,20 +1738,22 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       page.stale = true
       dirty()
     }
-    // A scroll changes what lies behind, never the glass: colours and sizes are not read again.
-    // (When it is the page that scrolls, the glass and what is behind it go by together.)
-    const onScroll = (ev: Event) => {
-      if (!(ev.target instanceof Element)) for (const p of [...pages, panelPage]) if (p) p.scrolled = true
-      // (t3code) As in GlassLayer: a box scrolling elsewhere, or behind an inert page, is nothing to the control's glass.
-      const box = ev.target instanceof Element ? ev.target : null
-      const a = box && !box.contains(el) ? box.getBoundingClientRect() : null
-      const b = a && el.getBoundingClientRect()
-      const touches = !a || !b || (a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom)
-      if (triggerView && touches && !el.closest('[inert], [data-glass-pause]')) triggerView.repaint = true
-      if (panelView) panelView.repaint = true
+    // (t3code) The trigger and its portal may be over different scrollers.
+    const stopScroll = watchGlassScroll((box, touches) => {
+      const trigger = triggerView?.visible && (!box || box.contains(el) || page.scene?.sees(box) !== false) && !el.closest('[inert], [data-glass-pause]') && touches(el)
+      const panel = panelView?.visible && content && !content.contains(box) && (trigger || touches(content))
+      if (!trigger && !panel) return
+      if (!box) for (const p of [...pages, panelPage]) if (p) p.scrolled = true
+      if (trigger) {
+        page.scene?.poke()
+        triggerView!.repaint = true
+      }
+      if (panel) {
+        panelPage?.scene?.poke()
+        panelView!.repaint = true
+      }
       e.wake()
-    }
-    addEventListener('scroll', onScroll, { passive: true, capture: true })
+    })
     e.add(view)
     return () => {
       removeEventListener('keydown', onKey, { capture: true })
@@ -1744,10 +1779,11 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       tints.disconnect()
       retint = null
       clearTimeout(retintTimer)
-      removeEventListener('scroll', onScroll, { capture: true })
+      stopScroll?.()
       for (const p of pages) clearTimeout(p.timer)
       delete el.dataset.glassReady
       delete el.dataset.glassTone
+      page.scene?.stop()
       triggerView = null
       triggerPage = null // (t3code)
       host = null
@@ -1770,17 +1806,6 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     panelCanvas = canvas // (t3code)
     panelShadow = cardShadow // (t3code)
     const page = (panelPage = newPage())
-    // (t3code) The surface leaves itself and its control out of what wakes it, and watches around both.
-    const watcher = live
-      ? watchLiveScene(
-          () => [host, content],
-          () => {
-            view.repaint = true
-            e.wake()
-          },
-        )
-      : null
-    panelLiveWatcher = watcher
     const view: GlassView = {
       canvas,
       ctx,
@@ -1791,9 +1816,8 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       // The light around a choice is the engine's on a growing surface; the others bring their own (see `light`).
       choices: grows,
       step: () => {
-        const liveOpen = live && isOpen() && view.visible
-        watcher?.setEnabled(liveOpen)
-        return moving || (liveOpen && !!watcher?.active())
+        page.scene?.setEnabled(isOpen() && view.visible)
+        return moving || !!page.scene?.active(undefined, true) // (t3code) only ongoing motion needs another frame
       },
       lens: (refresh) => {
         if (refresh) readColours()
@@ -1825,26 +1849,9 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         if (cardShadow && s.blob) {
           const bx = s.body.cx + s.blob.x
           const by = s.body.cy + s.blob.y
-          if (resize) {
-            // (t3code) Composite shadow via transform during resize so box-shadow is never re-rasterized per frame.
-            const sx = (2 * s.blob.hx) / Math.max(c.width, 1)
-            const sy = (2 * s.blob.hy) / Math.max(c.height, 1)
-            const dx = bx - (c.left + c.width / 2)
-            const dy = by - (c.top + c.height / 2)
-            write(cardShadow, 'inset', '0px')
-            write(cardShadow, 'transform', `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`)
-            write(cardShadow, 'border-radius', `${s.blob.r.toFixed(1)}px`)
-            write(cardShadow, 'opacity', s.out.toFixed(3))
-          } else {
-            write(cardShadow, 'transform', '')
-            write(
-              cardShadow,
-              'inset',
-              `${(by - s.blob.hy - c.top - s.edge.top).toFixed(1)}px ${(c.right - bx - s.blob.hx - s.edge.left).toFixed(1)}px ${(c.bottom - by - s.blob.hy - s.edge.top).toFixed(1)}px ${(bx - s.blob.hx - c.left - s.edge.left).toFixed(1)}px`,
-            )
-            write(cardShadow, 'border-radius', `${s.blob.r.toFixed(1)}px`)
-            write(cardShadow, 'opacity', s.out.toFixed(3))
-          }
+          placeShadow(cardShadow, by - s.blob.hy - c.top - s.edge.top, c.right - bx - s.blob.hx - s.edge.left,
+            c.bottom - by - s.blob.hy - s.edge.top, bx - s.blob.hx - c.left - s.edge.left, s.blob.r, s.morph?.n)
+          write(cardShadow, 'opacity', s.out.toFixed(3))
         }
         // Parted, this canvas (above the control) draws the card alone: a control thrown past its
         // own box by the jolt must not show up here, on top of its glass.
@@ -1882,9 +1889,11 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         if (triggerView) triggerView.dirty = true
       },
       lost: () => {
+        page.scene?.stop()
         el.dataset.glassOff = ''
       },
     }
+    view.scene = page.scene = watchPage(view, el, e)
     panelView = view
     // A choice in the list lights the surface where it lands, around the choice alone.
     const chosen = (item: Element | null | undefined): item is Element => !!item && !item.matches("[data-disabled], [aria-disabled='true']")
@@ -1924,7 +1933,8 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     mo.observe(el, { attributes: true, attributeOldValue: true, attributeFilter: ['data-open', 'data-closed', 'data-ending-style', 'data-side', 'style'] })
     const ro = new ResizeObserver(dirty)
     ro.observe(el)
-    const io = new IntersectionObserver(([entry]) => {
+    const io = new IntersectionObserver((entries) => {
+      const entry = entries[entries.length - 1]
       view.visible = entry.isIntersecting
       dirty()
     })
@@ -1932,8 +1942,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     e.add(view)
     dirty()
     return () => {
-      watcher?.stop() // (t3code)
-      if (panelLiveWatcher === watcher) panelLiveWatcher = null
+      page.scene?.stop() // (t3code)
       e.remove(view)
       el.removeEventListener('pointerdown', onPick)
       el.removeEventListener('keydown', onKey)
@@ -2007,6 +2016,8 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     const expanding = to.height > start.bottom - start.top + 1
     resize = {
       from: start,
+      radius: measured?.morph?.r ?? panelRadius,
+      exponent: measured?.morph?.n ?? 4,
       cover,
       spring: { x: 0, v: 0 },
       omega: expanding ? 16 : 30,
@@ -2021,14 +2032,10 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       panelCanvas.style.top = `${curTop + (from.top - to.top)}px`
     }
     if (panelShadow) {
-      const sw = start.right - start.left
-      const sh = start.bottom - start.top
-      const sx = sw / Math.max(to.width, 1)
-      const sy = sh / Math.max(to.height, 1)
-      const dx = (start.left + start.right) / 2 - (to.left + to.width / 2)
-      const dy = (start.top + start.bottom) / 2 - (to.top + to.height / 2)
-      write(panelShadow, 'inset', '0px')
-      write(panelShadow, 'transform', `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`)
+      const x = content.clientLeft
+      const y = content.clientTop
+      placeShadow(panelShadow, start.top - to.top - y, to.right - start.right - x,
+        to.bottom - start.bottom - y, start.left - to.left - x, resize.radius, resize.exponent)
     }
     const list = listOf()
     if (list) {
@@ -2160,7 +2167,7 @@ export function GlassPopupText({ children, delay = 0, className }: { children: s
 export const spellLabel = (children: ReactNode) => Children.map(children, (child) => (typeof child === 'string' && child.trim() ? <GlassPopupText>{child}</GlassPopupText> : child))
 
 /** One gooey popup: hand the result to its GlassPopupAnchor and GlassPopupSurface. `matchWidth` keeps the surface as wide as the anchor; `opening` picks the motion (see GlassPopupOpening) and `from` the way a morphing surface comes in (see GlassPopupFrom). */
-export function useGlassPopup({ matchWidth = false, opening = 'stretch', from = 'top', tempo, live = false, clear = false }: { matchWidth?: boolean; opening?: GlassPopupOpening; from?: GlassPopupFrom; tempo?: GlassTempo; live?: boolean; clear?: boolean } = {}): GlassPopup {
+export function useGlassPopup({ matchWidth = false, opening = 'stretch', from = 'top', tempo, live, clear = false }: { matchWidth?: boolean; opening?: GlassPopupOpening; from?: GlassPopupFrom; tempo?: GlassTempo; live?: boolean; clear?: boolean } = {}): GlassPopup {
   const popup = useMemo(() => createMorph(matchWidth, opening, from, live, clear), [matchWidth, opening, from, live, clear])
   // (Read on every frame: a change takes effect at once, with nothing made again.)
   popup.setTempo(tempo)

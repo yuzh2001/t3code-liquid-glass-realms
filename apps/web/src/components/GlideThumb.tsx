@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { type Edges, edgesAt, FRAME_MS, trajectory } from "~/lib/edgeSpring";
 import { observeResize } from "~/lib/observeResize";
@@ -13,7 +13,13 @@ function runningAnimations(item: Element, box: Element) {
   const found: Animation[] = [];
   for (let node: Element | null = item; node && node !== box; node = node.parentElement) {
     for (const animation of node.getAnimations()) {
-      if (animation.playState === "running") found.push(animation);
+      if (
+        animation.playState === "running" &&
+        animation.effect instanceof KeyframeEffect &&
+        animation.effect.getKeyframes().some((frame) => "transform" in frame)
+      ) {
+        found.push(animation);
+      }
     }
   }
   return found;
@@ -36,7 +42,13 @@ function offsetWithin(element: Element, root: Element) {
  * Keeps the thumb on its scope's chosen item. Layout reads happen at most once a frame, and a
  * glide costs one trajectory up front; while it plays, no script runs.
  */
-function createGlide(thumb: HTMLElement, observeStyle: boolean) {
+function createGlide(
+  thumb: HTMLElement,
+  observeStyle: boolean,
+  stretchBy: "scale" | "height",
+  matchCorners: boolean,
+  onMove: () => void,
+) {
   let rest: { top: number; bottom: number } | null = null;
   let motion: { animation: Animation; frames: Edges[] } | null = null;
   let visible = false;
@@ -72,9 +84,16 @@ function createGlide(thumb: HTMLElement, observeStyle: boolean) {
     // The resting box is the target; the keyframes squeeze and stretch it from the top edge.
     settle(top, bottom);
     const animation = thumb.animate(
-      frames.map((frame) => ({
-        transform: `translateY(${frame.start}px) scaleY(${Math.max(0.01, (frame.end - frame.start) / height)})`,
-      })),
+      frames.map((frame) =>
+        stretchBy === "height"
+          ? {
+              transform: `translateY(${frame.start}px)`,
+              height: `${Math.max(0, frame.end - frame.start)}px`,
+            }
+          : {
+              transform: `translateY(${frame.start}px) scaleY(${Math.max(0.01, (frame.end - frame.start) / height)})`,
+            },
+      ),
       { duration: (frames.length - 1) * FRAME_MS, easing: "linear" },
     );
     const current = { animation, frames };
@@ -95,13 +114,20 @@ function createGlide(thumb: HTMLElement, observeStyle: boolean) {
     if (disabled || yielding) return disabled ? hide() : undefined;
     const box = scope();
     const frameElement = thumb.offsetParent;
-    const chosen = Array.from(box?.querySelectorAll(CHOSEN) ?? []).filter(isLive);
+    const marked = Array.from(box?.querySelectorAll(CHOSEN) ?? []);
+    const chosen = marked.filter(isLive);
     const item = chosen.length === 1 ? chosen[0] : undefined;
     if (!box || !(frameElement instanceof HTMLElement)) return hide();
     if (!(item instanceof HTMLElement) || item.offsetHeight === 0) {
-      // A navigation can clear the old choice a render before it marks the new one; wait for it
-      // so the thumb glides over instead of fading out and back in.
-      if (visible && !hideTimer) hideTimer = view.setTimeout(hide, 150);
+      if (visible && marked.length > chosen.length) {
+        // The row is leaving as a fading clone that carries its own fill; the thumb goes with it.
+        thumb.dataset.instant = "";
+        hide();
+      } else if (visible && !hideTimer) {
+        // A navigation can clear the old choice a render before it marks the new one; wait for it
+        // so the thumb glides over instead of fading out and back in.
+        hideTimer = view.setTimeout(hide, 150);
+      }
       return;
     }
     view.clearTimeout(hideTimer);
@@ -123,14 +149,15 @@ function createGlide(thumb: HTMLElement, observeStyle: boolean) {
     const bottom = top + item.offsetHeight;
     thumb.style.left = `${left}px`;
     thumb.style.width = `${item.offsetWidth}px`;
+    if (matchCorners) thumb.style.borderRadius = view.getComputedStyle(item).borderRadius;
     const keyChanged = wantedKey !== placedKey;
-    // Nothing moved: leave a glide under way alone.
-    if (visible && !keyChanged && rest?.top === top && rest.bottom === bottom) return;
-    // The new choice has not reached the DOM yet; keep the glide for when it does.
-    if (keyChanged && item === placedItem && rest?.top === top) return;
-    // The chosen row is sliding to its new place (a reorder). Hand the fill back to the row until
-    // it lands, since the thumb cannot follow a transform it does not own.
-    const moving = !keyChanged && visible ? runningAnimations(item, box) : [];
+    // The chosen row is sliding to its place (a reorder, or rows riding a scroll the list clamped,
+    // which leaves its offset as it was). Hand the fill back to the row until it lands, since the
+    // thumb cannot follow a transform it does not own.
+    const moving =
+      keyChanged || frameElement.hasAttribute("data-glide-follow")
+        ? []
+        : runningAnimations(item, box);
     if (moving.length > 0) {
       yielding = true;
       stop();
@@ -142,15 +169,22 @@ function createGlide(thumb: HTMLElement, observeStyle: boolean) {
       });
       return;
     }
+    // Nothing moved: leave a glide under way alone.
+    if (visible && !keyChanged && rest?.top === top && rest.bottom === bottom) return;
+    // The new choice has not reached the DOM yet; keep the glide for when it does.
+    if (keyChanged && item === placedItem && rest?.top === top) return;
     placedKey = wantedKey;
     placedItem = item;
     const glide =
       visible &&
       keyChanged &&
       rest !== null &&
+      // Glass drawn on a thumb stretched across a long list would need a canvas just as tall.
+      !(stretchBy === "height" && Math.abs(top - rest.top) > view.innerHeight) &&
       !view.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (glide) glideTo(top, bottom);
     else settle(top, bottom);
+    onMove();
     rest = { top, bottom };
     visible = true;
     delete thumb.dataset.hidden;
@@ -178,7 +212,11 @@ function createGlide(thumb: HTMLElement, observeStyle: boolean) {
   // Choices and text anywhere below (a title that wraps moves the rows under it), and rows
   // coming, going or reordering anywhere inside the scope (including nested project/folder trees).
   const marks = new MutationObserver(onMutations);
-  const rows = new MutationObserver(onMutations);
+  // The sidebar starts the wrapper slide in a layout effect. Place its resting fill before
+  // the first paint, even when the list changed inside an animation frame.
+  const rows = new MutationObserver(
+    thumb.parentElement?.hasAttribute("data-glide-follow") ? place : onMutations,
+  );
   if (box) {
     marks.observe(box, {
       subtree: true,
@@ -219,25 +257,40 @@ export function GlideThumb(props: {
   observeStyle?: boolean;
   as?: "span" | "li" | "div";
   className?: string;
+  /** Drawn on the thumb, such as glass. */
+  children?: ReactNode;
+  /** Called on the thumb whenever it jumps or starts to glide, for glass that must follow it. */
+  onMove?: (thumb: HTMLElement) => void;
+  /** How a glide squeezes and stretches the thumb: `height` keeps what is drawn on it (glass) undistorted. */
+  stretchBy?: "scale" | "height";
+  /** Take the chosen item's corners, for a scope whose items are not all rounded alike. */
+  matchCorners?: boolean;
 }) {
   const thumbRef = useRef<HTMLSpanElement & HTMLLIElement & HTMLDivElement>(null);
   const glideRef = useRef<ReturnType<typeof createGlide> | null>(null);
+  const choiceRef = useRef<{ key: string | null; off: boolean } | null>(null);
   const observeStyle = props.observeStyle ?? false;
+  const onMove = props.onMove;
+  const stretchBy = props.stretchBy ?? "scale";
+  const matchCorners = props.matchCorners ?? false;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Owns the observers and animations that keep the thumb on its scope's chosen item while mounted.
   useLayoutEffect(() => {
     const thumb = thumbRef.current;
     if (!thumb) return;
-    const glide = createGlide(thumb, observeStyle);
+    const glide = createGlide(thumb, observeStyle, stretchBy, matchCorners, () => onMove?.(thumb));
     glideRef.current = glide;
+    // A glide made again for new options picks up the choice the last one had.
+    if (choiceRef.current) glide.choose(choiceRef.current.key, choiceRef.current.off);
     return () => {
       glide.dispose();
       glideRef.current = null;
     };
-  }, [observeStyle, thumbRef, glideRef]);
+  }, [observeStyle, stretchBy, matchCorners, onMove, thumbRef, glideRef, choiceRef]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Hands a new choice to the DOM-driven glide before paint, so it springs from where the thumb stood.
   useLayoutEffect(() => {
-    glideRef.current?.choose(props.chosenKey, props.disabled ?? false);
-  }, [props.chosenKey, props.disabled, glideRef]);
+    choiceRef.current = { key: props.chosenKey, off: props.disabled ?? false };
+    glideRef.current?.choose(choiceRef.current.key, choiceRef.current.off);
+  }, [props.chosenKey, props.disabled, glideRef, choiceRef]);
   const Tag = props.as ?? "span";
   return (
     <Tag
@@ -248,6 +301,8 @@ export function GlideThumb(props: {
         "pointer-events-none absolute top-0 left-0 origin-top transition-opacity duration-150 data-hidden:opacity-0 data-instant:transition-none motion-reduce:transition-none",
         props.className,
       )}
-    />
+    >
+      {props.children}
+    </Tag>
   );
 }

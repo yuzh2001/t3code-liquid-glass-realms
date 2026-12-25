@@ -9,6 +9,8 @@
 // Plain WebGL2, no dependencies. It was written on three.js (WebGPURenderer on its WebGL
 // backend, the shader as a TSL node graph), and this draws the same pixels: FRAGMENT is the GLSL
 // three made of that graph, statement for statement, with its variables given names.
+import { glassControlCanvases } from '../../dom-snapshot' // (t3code)
+import { notifyLiveGlassDraw, watchGlassScroll } from '../../live-scene' // (t3code)
 import { HANDED_ON, LIGHT, stepSpring, type Spring } from '../../engine'
 import type { LensState } from './physics'
 import { glassTokens, hexToRgb, type GlassThemeName, type GlassTokens } from './tokens'
@@ -56,6 +58,7 @@ type View = {
   dpr: number
   dirty: boolean
   visible: boolean
+  scrolled: boolean
   surface: string
   /** (t3code) --glass-accent as the canvas computes it, or '' when the page sets none; null until read. */
   accent: string | null
@@ -384,15 +387,13 @@ function setVec3(u: Vec3, hex: string) {
 
 async function createRuntime() {
   const glCanvas = document.createElement('canvas')
-  const context = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
-  if (!context) throw new Error('WebGL2 is not available')
-  const gl = context
+  const gl = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   let glW = 0
   let glH = 0
   /** Where each member of the Lens block starts, in floats, and the block as it is sent. */
   let at: Record<(typeof UNIFORMS)[number], number>
   let block = new Float32Array(0)
-  /** False between a lost context and its return: nothing is drawn. */
+  /** (t3code) Use the 2D layers while WebGL is unavailable. */
   let alive = false
 
   /** The program, the quad and the state every draw shares. Again after a lost context comes back. */
@@ -442,7 +443,7 @@ async function createRuntime() {
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
     return true
   }
-  alive = setUp()
+  alive = !!gl && setUp() // (t3code) Keep the control's 2D layers usable without WebGL2.
 
   /** Uploads a layer into its texture (made on first use), the backdrop with its mipmaps for the blur. */
   function upload(tex: WebGLTexture | null, unit: number, layer: HTMLCanvasElement, mipmapped: boolean) {
@@ -471,7 +472,7 @@ async function createRuntime() {
   }
 
   // A lost context takes the program and every texture with it. When it comes back they are
-  // made again and every view is drawn again; until then the canvases keep their last picture.
+  // made again and every view is drawn again.
   glCanvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
     alive = false
@@ -551,15 +552,6 @@ async function createRuntime() {
     },
     { passive: true },
   )
-  // Scrolling moves the controls under a still cursor.
-  window.addEventListener(
-    'scroll',
-    () => {
-      pointer.moved = true
-      wake()
-    },
-    { passive: true, capture: true },
-  )
   document.documentElement.addEventListener('pointerleave', () => {
     pointer.active = false
     pointer.moved = true
@@ -575,6 +567,15 @@ async function createRuntime() {
   // Space / Enter on the focused control) lights the glass where the press landed, and the light
   // stays at that point of the glass until it lets go. It follows nothing.
   const beam = { x: 0, y: 0, over: null as EventTarget | null, id: -1 }
+  // (t3code) A control paints its own layers. Only scrolling an ancestor can move its light.
+  watchGlassScroll((box) => {
+    if (!pointer.active && !pointer.mix && beam.id === -1) return
+    for (const v of views) {
+      if (!v.visible || (box && !box.contains(v.canvas))) continue
+      v.scrolled = true
+      wake()
+    }
+  })
   window.addEventListener(
     'pointermove',
     (e) => {
@@ -599,6 +600,7 @@ async function createRuntime() {
   const lift = (e: PointerEvent) => {
     if (e.pointerId !== beam.id) return
     beam.id = -1
+    beam.over = null // (t3code) Release the pressed element with the pointer.
     for (const v of views) v.light.press = false
   }
   window.addEventListener('pointerup', lift, { passive: true, capture: true })
@@ -739,6 +741,13 @@ async function createRuntime() {
     gl.drawArrays(gl.TRIANGLES, 0, 6)
     v.ctx.clearRect(0, 0, v.devW, v.devH)
     v.ctx.drawImage(glCanvas, 0, 0, v.devW, v.devH, 0, 0, v.devW, v.devH)
+    didDraw(v)
+  }
+
+  // (t3code) Includes the first successful copy after a context restore and light-only updates.
+  function didDraw(v: View) {
+    glassControlCanvases.add(v.canvas)
+    notifyLiveGlassDraw(v.canvas)
   }
 
   function render(v: View, refresh: boolean) {
@@ -758,10 +767,29 @@ async function createRuntime() {
       ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0)
     }
     const lens = spec.draw(bg, fg, tokens, theme)
-    if (alive) {
-      v.bgTex = upload(v.bgTex, 0, v.bgCanvas, true)
-      v.fgTex = upload(v.fgTex, 1, v.fgCanvas, false)
+    if (!alive) {
+      // (t3code) The checkbox mark is already on the track. Sliders and switches
+      // supply a separate thumb colour for the part normally drawn by the shader.
+      if (lens.frostCenter && lens.visible !== false) {
+        bg.save()
+        bg.scale(spec.unit, spec.unit)
+        bg.beginPath()
+        bg.roundRect(lens.x - lens.hx, lens.y - lens.hy, lens.hx * 2, lens.hy * 2, lens.radius)
+        bg.fillStyle = lens.frostCenter
+        bg.fill()
+        bg.strokeStyle = lens.frostEdge ?? tokens.frostEdge
+        bg.lineWidth = 1 / spec.unit
+        bg.stroke()
+        bg.restore()
+      }
+      v.ctx.clearRect(0, 0, v.devW, v.devH)
+      v.ctx.drawImage(v.bgCanvas, 0, 0)
+      v.ctx.drawImage(v.fgCanvas, 0, 0)
+      didDraw(v)
+      return
     }
+    v.bgTex = upload(v.bgTex, 0, v.bgCanvas, true)
+    v.fgTex = upload(v.fgTex, 1, v.fgCanvas, false)
 
     const u = v.u
     u.size[0] = v.devW
@@ -834,13 +862,14 @@ async function createRuntime() {
         render(v, refresh)
         // A naive view asks for another frame always.
         if (spec.alwaysRender) running = true
-      } else if (relight && v.devW > 0) {
+      } else if ((relight || v.scrolled) && v.devW > 0) {
         // Only the light moved: re-shade with the existing layers, no redraw or upload.
         const spec = v.spec()
         if ((spec.cursorLight && aimLight(v, spec)) || lit.changed) present(v)
       } else if (lit.changed && v.devW > 0) {
         present(v)
       }
+      v.scrolled = false
     }
     if (running) raf = requestAnimationFrame(tick)
     else last = 0
@@ -863,6 +892,7 @@ async function createRuntime() {
         dpr: 0,
         dirty: true,
         visible: true,
+        scrolled: false,
         surface: '',
         accent: null,
         lensX: 0,
@@ -886,9 +916,10 @@ async function createRuntime() {
         stats: () => ({ renders: view.renders, ms: view.renderMs }),
         dispose: () => {
           views.delete(view)
+          glassControlCanvases.delete(canvas) // (t3code)
           io.unobserve(canvas)
-          gl.deleteTexture(view.bgTex)
-          gl.deleteTexture(view.fgTex)
+          gl?.deleteTexture(view.bgTex)
+          gl?.deleteTexture(view.fgTex)
         },
       }
     },

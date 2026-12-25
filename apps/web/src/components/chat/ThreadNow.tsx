@@ -75,6 +75,7 @@ function ThreadNowLine({
       <div className="mx-auto w-full max-w-(--chat-content-max-width)">
         <div
           className={cn(lineClassName, "items-baseline", open && item.details && "pb-0.5")}
+          data-chat-blur="start"
           data-thread-now-line="true"
         >
           <span
@@ -116,6 +117,7 @@ export function ThreadSyncStatus({ phase }: { readonly phase: ThreadSyncPhase })
     <div
       className={cn(lineClassName, "pb-0")}
       role={phase === "failed" ? "alert" : "status"}
+      data-chat-blur="start"
       data-composer-sync-status={phase}
     >
       {phase === "failed" ? <CircleAlertIcon aria-hidden /> : <RefreshCwIcon aria-hidden />}

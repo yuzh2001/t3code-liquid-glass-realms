@@ -2194,6 +2194,7 @@ function FilePreviewPanelContent({
                   "pointer-events-none invisible absolute inset-0 flex"
                 : "hidden",
             keptDocuments.length > 0 && previewPath && "relative",
+            attachment === undefined && renderMarkdown && "panel-reading",
           )}
         >
           {keptDocuments.map((path) => {

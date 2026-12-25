@@ -1,7 +1,7 @@
 import { useMessages, useGT } from "gt-react";
 import { memo, useRef } from "react";
 import { CheckIcon, CopyIcon, type LucideIcon } from "lucide-react";
-import { Button } from "../ui/button";
+import { GlassButtonGroupItem } from "../liquid-glass/glass-button-group";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import {
   ANCHORED_COPY_TOAST_TIMEOUT_MS,
@@ -14,17 +14,11 @@ export const MessageCopyButton = memo(function MessageCopyButton({
   label: labelProp,
   icon: Icon = CopyIcon,
   extraFlavors,
-  size = "xs",
-  variant = "outline",
-  className,
 }: {
   text: string;
   label?: string;
   icon?: LucideIcon;
   extraFlavors?: Readonly<Record<string, string>>;
-  size?: "xs" | "icon-xs";
-  variant?: "outline" | "ghost";
-  className?: string;
 }) {
   const m = useMessages();
   const gt = useGT();
@@ -40,14 +34,11 @@ export const MessageCopyButton = memo(function MessageCopyButton({
   return (
     <SharedTooltipTrigger
       render={
-        <Button
+        <GlassButtonGroupItem
+          className="px-0!"
           aria-label={label}
           onClick={() => copyToClipboard(text)}
           ref={ref}
-          type="button"
-          size={size}
-          variant={variant === "ghost" ? "ghost-muted" : variant}
-          className={className}
         />
       }
       label={

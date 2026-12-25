@@ -214,6 +214,8 @@ import {
   isThreadTriageAction,
   threadActionRequiresOperate,
 } from "./threadActionMenu.logic";
+import { openPinnedThreadIconDialog } from "./PinnedThreadIconDialog";
+import { pinnedThreadIconMenuState, setPinnedThreadIcon } from "../pinnedThreadStyleStore";
 import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "../threadPopoutStore";
 import { popOutThread } from "../threadPopoutActions";
 import {
@@ -297,6 +299,9 @@ import {
 import { useComposerHandleContext } from "../composerHandleContext";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
+import { SidebarBackdrop } from "./sidebar/SidebarBackdrop";
+import { GlassCard } from "~/components/liquid-glass/glass-card";
+import { followGlass } from "~/components/liquid-glass/glass-layer";
 import {
   activeSearchResultIndex,
   createSearchHighlight,
@@ -2133,7 +2138,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threadListRef.current = node;
     const motion = createSidebarListMotion(node);
     listMotionRef.current = motion;
-    motion.update(false);
+    motion.update("still");
     const shiftGuard = createSidebarShiftGuard(node);
     shiftGuardRef.current = shiftGuard;
     return () => {
@@ -2694,21 +2699,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const listMotionAnimate = dragState === null && sidebarListItems.length + draftIds.length > 0;
   // Cache on both fields so layout-key changes trigger the effect even when animate is unchanged.
   const listMotionPass = { layoutKey: listMotionLayoutKey, animate: listMotionAnimate };
-  const shelfLayoutKey = [
-    workingShelfExpanded,
-    snoozedShelfExpanded,
-    settledShelfExpanded,
-    showEmptyState,
-  ].join(":");
-  const previousShelfLayoutKeyRef = useRef(shelfLayoutKey);
+  const shelvesKey = [workingShelfExpanded, snoozedShelfExpanded, settledShelfExpanded].join(":");
+  const previousShelfLayoutRef = useRef({ shelvesKey, showEmptyState });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records moved rows and updates list motion after each layout-affecting commit
   useLayoutEffect(() => {
     shiftGuardRef.current?.update();
-    // Expanding a shelf or hiding the empty state shifts offsets even for stationary rows.
-    const shelvesUnchanged = previousShelfLayoutKeyRef.current === shelfLayoutKey;
-    previousShelfLayoutKeyRef.current = shelfLayoutKey;
-    listMotionRef.current?.update(listMotionPass.animate && shelvesUnchanged);
-  }, [listMotionPass, shelfLayoutKey]);
+    const previous = previousShelfLayoutRef.current;
+    previousShelfLayoutRef.current = { shelvesKey, showEmptyState };
+    // Hiding the empty state shifts offsets even for stationary rows.
+    const pass =
+      !listMotionPass.animate || previous.showEmptyState !== showEmptyState
+        ? "still"
+        : previous.shelvesKey !== shelvesKey
+          ? "shelf"
+          : "rows";
+    listMotionRef.current?.update(pass);
+  }, [listMotionPass, shelvesKey, showEmptyState]);
   const handleThreadDragOver = (event: DragOverEvent) => {
     const target = event.over
       ? resolveSidebarDropTarget(sidebarListItems, String(event.active.id), String(event.over.id))
@@ -3504,6 +3510,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   : {}),
                 branch: thread.branch ?? null,
                 isPinned,
+                pinnedIcon: pinnedThreadIconMenuState(threadKey, isPinned),
                 isSettled,
                 isSnoozed,
                 canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
@@ -3618,6 +3625,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "unpin":
             attemptUnpin(threadRef);
+            return;
+          case "change-pin-icon":
+            openPinnedThreadIconDialog(threadKey, thread.title);
+            return;
+          case "reset-pin-icon":
+            setPinnedThreadIcon(threadKey, null);
             return;
           case "turn-into-project": {
             const result = await turnThreadIntoProject(threadRef);
@@ -4004,6 +4017,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ? "min-h-[calc(100%+1.5rem)]"
               : "min-h-[calc(100%+3rem)]"),
         )}
+        backdrop={<SidebarBackdrop />}
         replaceContent={
           showVirtualFoldersWorkspace ? (
             <SidebarRealmsWorkspace
@@ -4301,11 +4315,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   data-glide-scope
                   className={cn("relative flex flex-col", sidebarListItems.length > 0 && "flex-1")}
                 >
-                  <GlideThumb
-                    chosenKey={routeRowKey}
-                    disabled={dragState !== null}
-                    className="rounded-md bg-sidebar-row-active shadow-lift-row light:ring-1 light:ring-sidebar-border/70 light:ring-inset"
-                  />
+                  <div className="pointer-events-none absolute inset-0 overflow-clip">
+                    <div data-glide-follow className="absolute inset-0">
+                      <GlideThumb
+                        chosenKey={routeRowKey}
+                        disabled={dragState !== null}
+                        onMove={followGlass}
+                        stretchBy="height"
+                        matchCorners
+                      >
+                        <GlassCard className="absolute inset-0 rounded-[inherit]" />
+                      </GlideThumb>
+                    </div>
+                  </div>
                   <ul
                     ref={attachTreeRef}
                     data-glide-rows
@@ -4549,7 +4571,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               count={workingThreads.length}
                               toggle={{
                                 expanded: workingShelfExpanded,
-                                onToggle: toggleWorkingShelf,
+                                onToggle: () => {
+                                  listMotionRef.current?.captureShelf();
+                                  toggleWorkingShelf();
+                                },
                               }}
                             />,
                           );
@@ -4564,7 +4589,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               count={snoozedThreads.length}
                               toggle={{
                                 expanded: snoozedShelfExpanded,
-                                onToggle: toggleSnoozedShelf,
+                                onToggle: () => {
+                                  listMotionRef.current?.captureShelf();
+                                  toggleSnoozedShelf();
+                                },
                               }}
                             />,
                           );
@@ -4583,7 +4611,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               isDropTarget={dragTargetSection === "settled"}
                               toggle={{
                                 expanded: settledShelfExpanded,
-                                onToggle: toggleSettledShelf,
+                                onToggle: () => {
+                                  listMotionRef.current?.captureShelf();
+                                  toggleSettledShelf();
+                                },
                               }}
                             />,
                           );

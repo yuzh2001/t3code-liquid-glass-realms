@@ -150,9 +150,7 @@ function CommandDialogPopup({
             "rounded-[calc((21px+0.25rem)*var(--eq-k))] data-ending-style:pointer-events-none",
             className,
           )}
-          // A liquid glass card in place of the dialog's fill, border and shadow. `live`: what
-          // streams or scrolls behind the open palette shows through it at once.
-          render={<GlassCard live />}
+          render={<GlassCard />}
           data-slot="command-dialog-popup"
           {...props}
         >

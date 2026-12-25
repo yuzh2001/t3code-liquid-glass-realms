@@ -576,6 +576,39 @@ export type MessagesTimelineRow = MessagesTimelineRowContent & {
   readonly historyEndOrdinal?: number | undefined;
 };
 
+export type TimelineTurnEdge = "start" | "middle" | "end" | "both";
+
+/**
+ * User messages and assistant footers separate cards. Key a card by the preceding boundary
+ * so folding its work rows leaves its identity intact.
+ */
+export function timelineTurns(rows: ReadonlyArray<MessagesTimelineRow>) {
+  const slots = new Map<string, { turn: string; edge: TimelineTurnEdge }>();
+  const outside = (row: MessagesTimelineRow | undefined) =>
+    row?.kind === "assistant-meta" || (row?.kind === "message" && row.message.role === "user");
+  let turn = "null";
+  let start = true;
+  let latest: string | null = null;
+  rows.forEach((row, index) => {
+    if (outside(row)) {
+      if (row.kind === "message") latest = null;
+      turn = row.id;
+      start = true;
+      return;
+    }
+    const footer = row.kind === "message" && row.showAssistantMeta;
+    const end = footer || index === rows.length - 1 || outside(rows[index + 1]);
+    slots.set(row.id, {
+      turn,
+      edge: start && end ? "both" : start ? "start" : end ? "end" : "middle",
+    });
+    latest = turn;
+    if (footer) turn = row.id;
+    start = end;
+  });
+  return { slots, latest };
+}
+
 export function timelineRowHistoryEndOrdinal(row: MessagesTimelineRow): number | undefined {
   switch (row.kind) {
     case "message":

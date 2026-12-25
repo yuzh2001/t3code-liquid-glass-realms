@@ -10,7 +10,6 @@ import {
   type RefObject,
 } from "react";
 
-import { followGlass } from "~/components/liquid-glass/glass-layer";
 import { GlassCard } from "~/components/liquid-glass/glass-card";
 import { cn } from "~/lib/utils";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
@@ -151,17 +150,8 @@ function TooltipPositioner({
   }, [describedTrigger, descriptionId]);
   const titlebarHeight = useNativeTitlebarHeight();
   const holdPositionOnExit = use(TooltipScrollContext)?.holdPositionOnExit;
-  // The glass card is redrawn only when it is measured, and moving to another trigger (by this
-  // element's inline style) resizes nothing, so the glass is told to follow the move.
-  const followMoves = (node: HTMLDivElement | null) => {
-    if (!node) return;
-    const watch = new MutationObserver(() => followGlass(node));
-    watch.observe(node, { attributes: true, attributeFilter: ["style"] });
-    return () => watch.disconnect();
-  };
   return (
     <TooltipPrimitive.Positioner
-      ref={followMoves}
       className={cn(
         "pointer-events-none z-[140] max-w-(--available-width) transition-[top,left,right,bottom,transform] data-instant:transition-none motion-reduce:transition-none",
         // Defer repositioning until the popup's fade finishes when its trigger scrolls away.
